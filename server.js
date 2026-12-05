@@ -14,11 +14,7 @@ let accessToken = null;
 let tokenExpiresAt = null;
 
 app.get("/", (req, res) => {
-  res.send(`
-    <h1>Redeen Smart Trading Bot</h1>
-    <p>Trading is currently disabled.</p>
-    <a href="/login">Connect Deriv Account</a>
-  `);
+  res.sendFile(new URL("./dashboard.html", import.meta.url).pathname);
 });
 
 app.get("/login", (req, res) => {
