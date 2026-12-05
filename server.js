@@ -19,8 +19,12 @@ const server = app.listen(PORT, () => {
 
 // Demo-only connection to Deriv's public price feed.
 // This does not authorize an account or place trades.
-const deriv = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
-
+const deriv = new WebSocket(
+  "wss://ws.derivws.com/websockets/v3?app_id=1089",
+  {
+    handshakeTimeout: 20000
+  }
+);
 deriv.on("open", () => {
   console.log("Connected to Deriv price feed");
   deriv.send(JSON.stringify({
