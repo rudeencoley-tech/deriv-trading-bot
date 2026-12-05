@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redeen Smart Trading Bot</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+.container { max-width: 950px; margin: auto; }
+h1 { color: #42d6a4; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(210px,1fr));
+  gap: 15px;
+}
+.card {
+  background: #1c293b;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 15px;
+}
+.value { font-size: 25px; font-weight: bold; }
+.muted { color: #aab8ca; }
+button, select {
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  margin: 5px 5px 5px 0;
+}
+button { background: #42d6a4; cursor: pointer; }
+.stop { background: #e74c3c; color: white; }
+.status { color: #42d6a4; font-weight: bold; }
+table { width: 100%; border-collapse: collapse; }
+td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Redeen Smart Trading Bot</h1>
+<p class="muted">Deriv Synthetic Indices Trading Dashboard</p>
+
+<div class="card">
+  <h3>Account mode</h3>
+  <span class="status">DEMO MODE ONLY</span>
+  <p>Real-money trading is disabled.</p>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <p class="muted">Account Balance</p>
+    <div class="value" id="balance">Not connected</div>
+  </div>
+  <div class="card">
+    <p class="muted">Current Price</p>
+    <div class="value" id="price">Waiting...</div>
+  </div>
+  <div class="card">
+    <p class="muted">Trading Signal</p>
+    <div class="value" id="signal">WAIT</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Trading settings</h3>
+  <label>Market:</label>
+  <select id="market">
+    <option value="R_100">Volatility 100 Index</option>
+    <option value="R_75">Volatility 75 Index</option>
+    <option value="R_50">Volatility 50 Index</option>
+    <option value="R_25">Volatility 25 Index</option>
+  </select>
+  <p>Strategy: EMA 9 / EMA 21 + RSI 14</p>
+  <p>Trade execution: <strong>DISABLED</strong></p>
+</div>
+
+<div class="card">
+  <h3>Bot controls</h3>
+  <button id="start">Start monitoring</button>
+  <button class="stop" id="stop">Emergency stop</button>
+  <p id="status">Monitoring stopped</p>
+</div>
+
+<div class="card">
+  <h3>Trade history</h3>
+  <p class="muted">No trades recorded. Trade execution is disabled.</p>
+</div>
+
+</div>
+<script>
+let monitoring = false;
+
+document.getElementById("start").onclick = () => {
+  monitoring = true;
+  document.getElementById("status").textContent =
+    "Monitoring enabled — no trades will be placed.";
+};
+
+document.getElementById("stop").onclick = () => {
+  monitoring = false;
+  document.getElementById("status").textContent =
+    "Emergency stop active — monitoring stopped.";
+  document.getElementById("signal").textContent = "STOPPED";
+};
+</script>
+</body>
+</html>
