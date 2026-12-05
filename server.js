@@ -1,54 +1,121 @@
 
 import express from "express";
-import WebSocket from "ws";
+import crypto from "node:crypto";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+const APP_ID = "359E8y7qteICMmnb8xZly";
+const REDIRECT_URI =
+  "https://deriv-trading-bot-2cyc.onrender.com/auth/callback";
+
+const pendingLogins = new Map();
+let accessToken = null;
+let tokenExpiresAt = null;
+
 app.get("/", (req, res) => {
-  res.send("Deriv Trading Bot is running. Demo mode only.");
+  res.send(`
+    <h1>Redeen Smart Trading Bot</h1>
+    <p>Trading is currently disabled.</p>
+    <a href="/login">Connect Deriv Account</a>
+  `);
 });
 
-app.get("/health", (req, res) => {
-  res.json({ status: "online", trading: "disabled", mode: "demo" });
+app.get("/login", (req, res) => {
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  const challenge = crypto
+    .createHash("sha256")
+    .update(verifier)
+    .digest("base64url");
+
+  const state = crypto.randomBytes(24).toString("hex");
+  pendingLogins.set(state, {
+    verifier,
+    createdAt: Date.now()
+  });
+
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: APP_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: "trade account_manage",
+    state,
+    code_challenge: challenge,
+    code_challenge_method: "S256"
+  });
+
+  res.redirect(
+    `https://auth.deriv.com/oauth2/auth?${params.toString()}`
+  );
 });
 
-const server = app.listen(PORT, () => {
-  console.log(`Bot server running on port ${PORT}`);
-});
+app.get("/auth/callback", async (req, res) => {
+  const { code, state, error } = req.query;
 
-// Demo-only connection to Deriv's public price feed.
-// This does not authorize an account or place trades.
-const deriv = new WebSocket(
-  "wss://ws.derivws.com/websockets/v3?app_id=1089",
-  {
-    handshakeTimeout: 20000
+  if (error) {
+    return res.status(400).send("Deriv authorization was cancelled or denied.");
   }
-);
-deriv.on("open", () => {
-  console.log("Connected to Deriv price feed");
-  deriv.send(JSON.stringify({
-    ticks: "R_100",
-    subscribe: 1
-  }));
-});
 
-deriv.on("message", (data) => {
+  const login = pendingLogins.get(state);
+  pendingLogins.delete(state);
+
+  if (
+    !code ||
+    !login ||
+    Date.now() - login.createdAt > 10 * 60 * 1000
+  ) {
+    return res.status(400).send("Invalid or expired login request.");
+  }
+
   try {
-    const message = JSON.parse(data.toString());
-    if (message.tick) {
-      console.log("R_100 price:", message.tick.quote);
+    const response = await fetch(
+      "https://auth.deriv.com/oauth2/token",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: APP_ID,
+          code,
+          code_verifier: login.verifier,
+          redirect_uri: REDIRECT_URI
+        })
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.access_token) {
+      console.error("Deriv token exchange failed:", result.error || response.status);
+      return res.status(400).send("Deriv login failed. Check Render logs.");
     }
-  } catch (error) {
-    console.error("Could not read price update");
+
+    accessToken = result.access_token;
+    tokenExpiresAt = Date.now() + result.expires_in * 1000;
+
+    res.send(`
+      <h1>Deriv login successful!</h1>
+      <p>Your account is connected.</p>
+      <p>Automatic trading is still disabled.</p>
+      <a href="/status">Check connection status</a>
+    `);
+  } catch (err) {
+    console.error("OAuth connection error:", err.message);
+    res.status(500).send("Could not complete Deriv login.");
   }
 });
 
-deriv.on("error", (error) => {
-  console.error("Deriv connection error:", error.message);
+app.get("/status", (req, res) => {
+  res.json({
+    server: "online",
+    derivConnected: Boolean(accessToken),
+    tokenExpiresAt,
+    tradingEnabled: false
+  });
 });
 
-process.on("SIGTERM", () => {
-  deriv.close();
-  server.close();
+app.listen(PORT, () => {
+  console.log(`Trading bot server running on port ${PORT}`);
 });
