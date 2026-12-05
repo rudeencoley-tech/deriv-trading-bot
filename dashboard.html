@@ -109,6 +109,85 @@ document.getElementById("stop").onclick = () => {
     "Emergency stop active — monitoring stopped.";
   document.getElementById("signal").textContent = "STOPPED";
 };
+
+<script>
+let socket = null;
+let monitoring = false;
+
+const priceElement = document.getElementById("price");
+const signalElement = document.getElementById("signal");
+const statusElement = document.getElementById("status");
+const marketElement = document.getElementById("market");
+
+function startMonitoring() {
+  if (monitoring) return;
+
+  monitoring = true;
+  statusElement.textContent = "Connecting to Deriv market data...";
+  priceElement.textContent = "Connecting...";
+
+  socket = new WebSocket(
+    "wss://api.derivws.com/trading/v1/options/ws/public"
+  );
+
+  socket.onopen = () => {
+    statusElement.textContent = "Connected. Receiving market prices.";
+
+    socket.send(JSON.stringify({
+      ticks: marketElement.value,
+      subscribe: 1,
+      req_id: 1
+    }));
+  };
+
+  socket.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+
+    if (data.error) {
+      statusElement.textContent =
+        "Deriv error: " + data.error.message;
+      return;
+    }
+
+    if (data.tick && data.tick.quote !== undefined) {
+      priceElement.textContent = data.tick.quote;
+    }
+  };
+
+  socket.onerror = () => {
+    statusElement.textContent = "Connection error. Check again later.";
+  };
+
+  socket.onclose = () => {
+    if (monitoring) {
+      statusElement.textContent = "Connection closed.";
+    }
+  };
+}
+
+function stopMonitoring() {
+  monitoring = false;
+
+  if (socket) {
+    socket.close();
+    socket = null;
+  }
+
+  statusElement.textContent = "Emergency stop active.";
+  signalElement.textContent = "STOPPED";
+}
+
+document.getElementById("start").onclick = startMonitoring;
+document.getElementById("stop").onclick = stopMonitoring;
+
+marketElement.addEventListener("change", () => {
+  if (monitoring) {
+    stopMonitoring();
+    signalElement.textContent = "WAIT";
+    startMonitoring();
+  }
+});
 </script>
+
 </body>
 </html>
