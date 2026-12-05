@@ -95,97 +95,21 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
 
 </div>
 <script>
-let monitoring = false;
+document.addEventListener("DOMContentLoaded", function () {
+  const start = document.getElementById("start");
+  const stop = document.getElementById("stop");
+  const status = document.getElementById("status");
+  const signal = document.getElementById("signal");
 
-document.getElementById("start").onclick = () => {
-  monitoring = true;
-  document.getElementById("status").textContent =
-    "Monitoring enabled — no trades will be placed.";
-};
+  start.addEventListener("click", function () {
+    status.textContent = "Monitoring enabled — demo only. No trades placed.";
+    signal.textContent = "WAIT";
+  });
 
-document.getElementById("stop").onclick = () => {
-  monitoring = false;
-  document.getElementById("status").textContent =
-    "Emergency stop active — monitoring stopped.";
-  document.getElementById("signal").textContent = "STOPPED";
-};
-
-<script>
-let socket = null;
-let monitoring = false;
-
-const priceElement = document.getElementById("price");
-const signalElement = document.getElementById("signal");
-const statusElement = document.getElementById("status");
-const marketElement = document.getElementById("market");
-
-function startMonitoring() {
-  if (monitoring) return;
-
-  monitoring = true;
-  statusElement.textContent = "Connecting to Deriv market data...";
-  priceElement.textContent = "Connecting...";
-
-  socket = new WebSocket(
-    "wss://api.derivws.com/trading/v1/options/ws/public"
-  );
-
-  socket.onopen = () => {
-    statusElement.textContent = "Connected. Receiving market prices.";
-
-    socket.send(JSON.stringify({
-      ticks: marketElement.value,
-      subscribe: 1,
-      req_id: 1
-    }));
-  };
-
-  socket.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-
-    if (data.error) {
-      statusElement.textContent =
-        "Deriv error: " + data.error.message;
-      return;
-    }
-
-    if (data.tick && data.tick.quote !== undefined) {
-      priceElement.textContent = data.tick.quote;
-    }
-  };
-
-  socket.onerror = () => {
-    statusElement.textContent = "Connection error. Check again later.";
-  };
-
-  socket.onclose = () => {
-    if (monitoring) {
-      statusElement.textContent = "Connection closed.";
-    }
-  };
-}
-
-function stopMonitoring() {
-  monitoring = false;
-
-  if (socket) {
-    socket.close();
-    socket = null;
-  }
-
-  statusElement.textContent = "Emergency stop active.";
-  signalElement.textContent = "STOPPED";
-}
-
-document.getElementById("start").onclick = startMonitoring;
-document.getElementById("stop").onclick = stopMonitoring;
-
-marketElement.addEventListener("change", () => {
-  if (monitoring) {
-    stopMonitoring();
-    signalElement.textContent = "WAIT";
-    startMonitoring();
-  }
+  stop.addEventListener("click", function () {
+    status.textContent = "Emergency stop active — monitoring stopped.";
+    signal.textContent = "STOPPED";
+  });
 });
 </script>
 
