@@ -94,24 +94,77 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
 </div>
 
 </div>
+
 <script>
 document.addEventListener("DOMContentLoaded", function () {
   const start = document.getElementById("start");
   const stop = document.getElementById("stop");
   const status = document.getElementById("status");
   const signal = document.getElementById("signal");
+  const price = document.getElementById("price");
+  const market = document.getElementById("market");
+
+  let socket = null;
 
   start.addEventListener("click", function () {
-    status.textContent = "Monitoring enabled — demo only. No trades placed.";
+    if (socket) socket.close();
+
+    status.textContent = "Connecting to Deriv...";
+    price.textContent = "Connecting...";
     signal.textContent = "WAIT";
+
+    socket = new WebSocket(
+      "wss://api.derivws.com/trading/v1/options/ws/public"
+    );
+
+    socket.onopen = function () {
+      status.textContent = "Connected. Requesting market prices...";
+
+      socket.send(JSON.stringify({
+        ticks: market.value,
+        subscribe: 1,
+        req_id: 1
+      }));
+    };
+
+    socket.onmessage = function (event) {
+      const data = JSON.parse(event.data);
+
+      if (data.error) {
+        status.textContent = "Deriv error: " + data.error.message;
+        return;
+      }
+
+      if (data.tick) {
+        price.textContent = data.tick.quote;
+        status.textContent = "Live market prices received.";
+      }
+    };
+
+    socket.onerror = function () {
+      status.textContent = "Connection error.";
+    };
+
+    socket.onclose = function () {
+      if (status.textContent !== "Emergency stop active.") {
+        status.textContent = "Connection closed.";
+      }
+    };
   });
 
-    stop.addEventListener("click", function () {
+  stop.addEventListener("click", function () {
+    if (socket) {
+      socket.close();
+      socket = null;
+    }
+
     status.textContent = "Emergency stop active — monitoring stopped.";
     signal.textContent = "STOPPED";
+    price.textContent = "Waiting...";
   });
 });
 </script>
+
 
 </body>
 </html>
