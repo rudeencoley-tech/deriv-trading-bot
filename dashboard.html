@@ -418,6 +418,13 @@ openPosition(direction, price);
   closePosition(price);
   statusEl.textContent = "Demo position closed manually.";
 });
+document.getElementById("test-loss").addEventListener("click", function () {
+  totalProfit = -10;
+  dailyLimitReached = true;
+  autoEl.checked = false;
+  updateDisplay();
+  statusEl.textContent = "Test complete: $10 loss limit reached. Demo trading stopped.";
+});
 document.getElementById("test-profit").addEventListener("click", function () {
   totalProfit = 20;
   dailyLimitReached = true;
