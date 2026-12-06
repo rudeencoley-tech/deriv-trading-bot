@@ -249,5 +249,83 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
 
+
+<section id="demo-simulator" style="padding:20px;margin:20px 0;border:2px solid #16a34a;border-radius:12px;">
+  <h2>Demo Trade Simulator</h2>
+  <p>Mode: DEMO ONLY — No real trades</p>
+
+  <p>Virtual Balance: $<span id="demo-balance">1000.00</span></p>
+  <p>Last Trade: <span id="demo-last">None</span></p>
+  <p>Demo Profit/Loss: $<span id="demo-profit">0.00</span></p>
+
+  <button id="demo-buy">Simulate BUY</button>
+  <button id="demo-sell">Simulate SELL</button>
+  <button id="demo-reset">Reset Demo</button>
+
+  <p id="demo-status">Waiting for a demo trade.</p>
+</section>
+
+<script>
+(function () {
+  const balanceEl = document.getElementById("demo-balance");
+  const lastEl = document.getElementById("demo-last");
+  const profitEl = document.getElementById("demo-profit");
+  const statusEl = document.getElementById("demo-status");
+
+  let balance = 1000;
+  let totalProfit = 0;
+  let lastPrice = null;
+
+  function currentPrice() {
+    const value = Number(document.getElementById("price").textContent);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  function simulate(direction) {
+    const price = currentPrice();
+
+    if (price === null) {
+      statusEl.textContent = "Start monitoring and wait for a live price first.";
+      return;
+    }
+
+    if (lastPrice !== null) {
+      const movement = direction === "BUY"
+        ? price - lastPrice
+        : lastPrice - price;
+
+      const result = movement / lastPrice * 10;
+
+      totalProfit += result;
+      balance += result;
+    }
+
+    lastPrice = price;
+    balanceEl.textContent = balance.toFixed(2);
+    profitEl.textContent = totalProfit.toFixed(2);
+    lastEl.textContent = direction + " at " + price;
+    statusEl.textContent = "Demo " + direction + " recorded. This is a simple price-movement simulation, not a real contract.";
+  }
+
+  document.getElementById("demo-buy").addEventListener("click", function () {
+    simulate("BUY");
+  });
+
+  document.getElementById("demo-sell").addEventListener("click", function () {
+    simulate("SELL");
+  });
+
+  document.getElementById("demo-reset").addEventListener("click", function () {
+    balance = 1000;
+    totalProfit = 0;
+    lastPrice = null;
+    balanceEl.textContent = "1000.00";
+    profitEl.textContent = "0.00";
+    lastEl.textContent = "None";
+    statusEl.textContent = "Demo balance reset.";
+  });
+})();
+</script>
+
 </body>
 </html>
