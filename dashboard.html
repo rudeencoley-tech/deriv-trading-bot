@@ -247,85 +247,165 @@ document.addEventListener("DOMContentLoaded", function () {
 </script>
 
 
+<
 
 
 
 <section id="demo-simulator" style="padding:20px;margin:20px 0;border:2px solid #16a34a;border-radius:12px;">
-  <h2>Demo Trade Simulator</h2>
-  <p>Mode: DEMO ONLY — No real trades</p>
+  <h2>Automatic Demo Trade Simulator</h2>
+  <p><strong>DEMO ONLY — No real trades</strong></p>
 
   <p>Virtual Balance: $<span id="demo-balance">1000.00</span></p>
+  <p>Total Profit/Loss: $<span id="demo-profit">0.00</span></p>
+  <p>Open Position: <span id="demo-position">None</span></p>
   <p>Last Trade: <span id="demo-last">None</span></p>
-  <p>Demo Profit/Loss: $<span id="demo-profit">0.00</span></p>
 
-  <button id="demo-buy">Simulate BUY</button>
-  <button id="demo-sell">Simulate SELL</button>
-  <button id="demo-reset">Reset Demo</button>
+  <label>
+    <input type="checkbox" id="demo-auto">
+    Enable Automatic Demo Trading
+  </label>
 
-  <p id="demo-status">Waiting for a demo trade.</p>
+  <p>
+    <button id="demo-buy">Simulate BUY</button>
+    <button id="demo-sell">Simulate SELL</button>
+    <button id="demo-reset">Reset Demo</button>
+  </p>
+
+  <p id="demo-status">Automatic trading is OFF.</p>
+  <small>Illustrative price-movement simulation, not actual Deriv payouts.</small>
 </section>
 
 <script>
 (function () {
   const balanceEl = document.getElementById("demo-balance");
-  const lastEl = document.getElementById("demo-last");
   const profitEl = document.getElementById("demo-profit");
+  const positionEl = document.getElementById("demo-position");
+  const lastEl = document.getElementById("demo-last");
   const statusEl = document.getElementById("demo-status");
+  const autoEl = document.getElementById("demo-auto");
 
   let balance = 1000;
   let totalProfit = 0;
-  let lastPrice = null;
+  let position = null;
+  const stake = 10;
+  let lastSignal = "";
 
-  function currentPrice() {
-    const value = Number(document.getElementById("price").textContent);
+  function getPrice() {
+    const el = document.getElementById("price");
+    const value = parseFloat(el.textContent.replace(/,/g, ""));
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
-  function simulate(direction) {
-    const price = currentPrice();
+  function updateDisplay() {
+    balanceEl.textContent = balance.toFixed(2);
+    profitEl.textContent = totalProfit.toFixed(2);
+    positionEl.textContent = position
+      ? position.direction + " at " + position.entry.toFixed(2)
+      : "None";
+  }
+
+  function closePosition(price) {
+    if (!position) return;
+
+    const movement = position.direction === "BUY"
+      ? price - position.entry
+      : position.entry - price;
+
+    const result = (movement / position.entry) * stake * 10;
+
+    totalProfit += result;
+    balance += result;
+
+    lastEl.textContent =
+      position.direction + " closed at " + price.toFixed(2) +
+      " | P/L: $" + result.toFixed(2);
+
+    position = null;
+    updateDisplay();
+  }
+
+  function openPosition(direction, price) {
+    if (position) return;
+
+    position = {
+      direction: direction,
+      entry: price
+    };
+
+    lastEl.textContent = direction + " opened at " + price.toFixed(2);
+    updateDisplay();
+  }
+
+  function processSignal(direction) {
+    const price = getPrice();
 
     if (price === null) {
-      statusEl.textContent = "Start monitoring and wait for a live price first.";
+      statusEl.textContent = "Waiting for a live price.";
       return;
     }
 
-    if (lastPrice !== null) {
-      const movement = direction === "BUY"
-        ? price - lastPrice
-        : lastPrice - price;
-
-      const result = movement / lastPrice * 10;
-
-      totalProfit += result;
-      balance += result;
+    if (direction === "WAIT") {
+      if (position) closePosition(price);
+      statusEl.textContent = "WAIT signal — no new position.";
+      return;
     }
 
-    lastPrice = price;
-    balanceEl.textContent = balance.toFixed(2);
-    profitEl.textContent = totalProfit.toFixed(2);
-    lastEl.textContent = direction + " at " + price;
-    statusEl.textContent = "Demo " + direction + " recorded. This is a simple price-movement simulation, not a real contract.";
+    if (position && position.direction === direction) return;
+
+    if (position) closePosition(price);
+
+    openPosition(direction, price);
+    statusEl.textContent = "Demo " + direction + " position active.";
   }
 
   document.getElementById("demo-buy").addEventListener("click", function () {
-    simulate("BUY");
+    processSignal("BUY");
   });
 
   document.getElementById("demo-sell").addEventListener("click", function () {
-    simulate("SELL");
+    processSignal("SELL");
+  });
+
+  autoEl.addEventListener("change", function () {
+    if (autoEl.checked) {
+      statusEl.textContent = "Automatic demo trading enabled.";
+      const signal = document.getElementById("signal").textContent.trim().toUpperCase();
+      const direction = signal.startsWith("BUY") ? "BUY" :
+                        signal.startsWith("SELL") ? "SELL" : "WAIT";
+      processSignal(direction);
+    } else {
+      statusEl.textContent = "Automatic demo trading disabled.";
+    }
   });
 
   document.getElementById("demo-reset").addEventListener("click", function () {
+    autoEl.checked = false;
     balance = 1000;
     totalProfit = 0;
-    lastPrice = null;
-    balanceEl.textContent = "1000.00";
-    profitEl.textContent = "0.00";
+    position = null;
+    lastSignal = "";
     lastEl.textContent = "None";
-    statusEl.textContent = "Demo balance reset.";
+    statusEl.textContent = "Demo reset. Automatic trading is OFF.";
+    updateDisplay();
   });
+
+  setInterval(function () {
+    if (!autoEl.checked) return;
+
+    const signal = document.getElementById("signal").textContent.trim().toUpperCase();
+
+    const direction = signal.startsWith("BUY") ? "BUY" :
+                      signal.startsWith("SELL") ? "SELL" :
+                      signal.startsWith("WAIT") ? "WAIT" : "";
+
+    if (!direction || direction === lastSignal) return;
+
+    lastSignal = direction;
+    processSignal(direction);
+  }, 500);
 })();
 </script>
+
 
 </body>
 </html>
