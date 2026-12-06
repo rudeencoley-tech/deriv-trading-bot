@@ -97,6 +97,7 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
 
 </div>
 
+
 <script>
 document.addEventListener("DOMContentLoaded", function () {
   const start = document.getElementById("start");
@@ -107,26 +108,93 @@ document.addEventListener("DOMContentLoaded", function () {
   const market = document.getElementById("market");
 
   let socket = null;
+  let prices = [];
+  let running = false;
+
+  function calculateEMA(values, period) {
+    if (values.length < period) return null;
+
+    const multiplier = 2 / (period + 1);
+    let ema = values.slice(0, period)
+      .reduce((sum, value) => sum + value, 0) / period;
+
+    for (let i = period; i < values.length; i++) {
+      ema = (values[i] - ema) * multiplier + ema;
+    }
+
+    return ema;
+  }
+
+  function calculateRSI(values, period = 14) {
+    if (values.length <= period) return null;
+
+    let gains = 0;
+    let losses = 0;
+
+    for (let i = 1; i <= period; i++) {
+      const change = values[i] - values[i - 1];
+      if (change > 0) gains += change;
+      else losses -= change;
+    }
+
+    let averageGain = gains / period;
+    let averageLoss = losses / period;
+
+    for (let i = period + 1; i < values.length; i++) {
+      const change = values[i] - values[i - 1];
+      const gain = Math.max(change, 0);
+      const loss = Math.max(-change, 0);
+
+      averageGain = (averageGain * (period - 1) + gain) / period;
+      averageLoss = (averageLoss * (period - 1) + loss) / period;
+    }
+
+    if (averageLoss === 0) return 100;
+
+    const rs = averageGain / averageLoss;
+    return 100 - (100 / (1 + rs));
+  }
+
+  function updateSignal() {
+    const ema9 = calculateEMA(prices, 9);
+    const ema21 = calculateEMA(prices, 21);
+    const rsi = calculateRSI(prices, 14);
+
+    if (ema9 === null || ema21 === null || rsi === null) {
+      signal.textContent = "WAIT — collecting data";
+      return;
+    }
+
+    if (ema9 > ema21 && rsi >= 50 && rsi < 70) {
+      signal.textContent = "BUY";
+    } else if (ema9 < ema21 && rsi <= 50 && rsi > 30) {
+      signal.textContent = "SELL";
+    } else {
+      signal.textContent = "WAIT";
+    }
+  }
 
   start.addEventListener("click", function () {
-    if (socket) socket.close();
+    if (running) return;
 
-    status.textContent = "Connecting to Deriv...";
-    price.textContent = "Connecting...";
+    running = true;
+    prices = [];
     signal.textContent = "WAIT";
+    price.textContent = "Connecting...";
+    status.textContent = "Connecting to Deriv...";
 
     socket = new WebSocket(
       "wss://api.derivws.com/trading/v1/options/ws/public"
     );
 
     socket.onopen = function () {
-      status.textContent = "Connected. Requesting market prices...";
-
       socket.send(JSON.stringify({
         ticks: market.value,
         subscribe: 1,
         req_id: 1
       }));
+
+      status.textContent = "Connected. Collecting prices...";
     };
 
     socket.onmessage = function (event) {
@@ -137,9 +205,18 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
 
-      if (data.tick) {
+      if (data.tick && typeof data.tick.quote === "number") {
+        prices.push(data.tick.quote);
+
+        if (prices.length > 300) {
+          prices.shift();
+        }
+
         price.textContent = data.tick.quote;
-        status.textContent = "Live market prices received.";
+        updateSignal();
+
+        status.textContent =
+          "Live prices received. Samples: " + prices.length;
       }
     };
 
@@ -148,6 +225,7 @@ document.addEventListener("DOMContentLoaded", function () {
     };
 
     socket.onclose = function () {
+      running = false;
       if (status.textContent !== "Emergency stop active.") {
         status.textContent = "Connection closed.";
       }
@@ -155,6 +233,8 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   stop.addEventListener("click", function () {
+    running = false;
+
     if (socket) {
       socket.close();
       socket = null;
@@ -166,6 +246,7 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 </script>
+
 
 
 </body>
