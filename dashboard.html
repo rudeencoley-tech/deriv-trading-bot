@@ -227,7 +227,6 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     };
   });
-
   stop.addEventListener("click", function () {
     running = false;
 
@@ -236,11 +235,15 @@ document.addEventListener("DOMContentLoaded", function () {
       socket = null;
     }
 
-    status.textContent = "Emergency stop active — monitoring stopped.";
-    document.getElementById("demo-auto").checked = false;
+    status.textContent = "Emergency stop active.";
     signal.textContent = "STOPPED";
-    
+
+    const demoAuto = document.getElementById("demo-auto");
+    if (demoAuto) {
+      demoAuto.checked = false;
+    }
   });
+  document.getElementById("demo-auto").checked = false;
 });
 </script>
 
@@ -295,15 +298,35 @@ document.addEventListener("DOMContentLoaded", function () {
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
-  function updateDisplay() {
-    balanceEl.textContent = balance.toFixed(2);
-    profitEl.textContent = totalProfit.toFixed(2);
-    positionEl.textContent = position
-      ? position.direction + " at " + position.entry.toFixed(2)
-      : "None";
+ function updateDisplay() {
+  let openProfit = 0;
+  const currentPrice = getPrice();
+
+  if (position && currentPrice !== null) {
+    const movement = position.direction === "BUY"
+      ? currentPrice - position.entry
+      : position.entry - currentPrice;
+
+    openProfit = (movement / position.entry) * stake * 10;
   }
 
-  function closePosition(price) {
+  const currentTotal = totalProfit + openProfit;
+
+  balanceEl.textContent = (balance + openProfit).toFixed(2);
+  profitEl.textContent = currentTotal.toFixed(2);
+
+  positionEl.textContent = position
+    ? position.direction + " at " + position.entry.toFixed(2)
+    : "None";
+
+    if (currentTotal >= 20 || currentTotal <= -10) {
+    dailyLimitReached = true;
+    autoEl.checked = false;
+    statusEl.textContent = "Daily limit reached. Demo trading stopped.";
+  }
+}
+
+function closePosition(price) {
     if (!position) return;
 
     const movement = position.direction === "BUY"
@@ -404,33 +427,33 @@ document.getElementById("demo-close").addEventListener("click", function () {
       statusEl.textContent = "Automatic demo trading disabled.";
     }
   });
+ document.getElementById("demo-reset").addEventListener("click", function () {
+  autoEl.checked = false;
+  balance = 1000;
+  totalProfit = 0;
+  dailyLimitReached = false;
+  position = null;
+  lastSignal = "";
+  lastEl.textContent = "None";
+  statusEl.textContent = "Demo reset. Automatic trading is OFF.";
+  updateDisplay();
+});
 
-  document.getElementById("demo-reset").addEventListener("click", function () {
-    autoEl.checked = false;
-    balance = 1000;
-    totalProfit = 0;
-    dailyLimitReached = false;
-    position = null;
-    lastSignal = "";
-    lastEl.textContent = "None";
-    statusEl.textContent = "Demo reset. Automatic trading is OFF.";
-    updateDisplay();
-  });
+setInterval(function () {
+  if (position) updateDisplay();
+  if (!autoEl.checked) return;
 
-  setInterval(function () {
-    if (!autoEl.checked) return;
+  const signal = document.getElementById("signal").textContent.trim().toUpperCase();
 
-    const signal = document.getElementById("signal").textContent.trim().toUpperCase();
+  const direction = signal.startsWith("BUY") ? "BUY" :
+                    signal.startsWith("SELL") ? "SELL" :
+                    signal.startsWith("WAIT") ? "WAIT" : "";
 
-    const direction = signal.startsWith("BUY") ? "BUY" :
-                      signal.startsWith("SELL") ? "SELL" :
-                      signal.startsWith("WAIT") ? "WAIT" : "";
+  if (!direction || direction === lastSignal) return;
 
-    if (!direction || direction === lastSignal) return;
-
-    lastSignal = direction;
-    processSignal(direction);
-  }, 500);
+  lastSignal = direction;
+  processSignal(direction);
+}, 500);
 })();
 </script>
 
