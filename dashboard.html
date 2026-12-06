@@ -237,8 +237,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     status.textContent = "Emergency stop active — monitoring stopped.";
+    document.getElementById("demo-auto").checked = false;
     signal.textContent = "STOPPED";
-    price.textContent = "Waiting...";
+    
   });
 });
 </script>
@@ -263,6 +264,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <button id="demo-buy">Simulate BUY</button>
     <button id="demo-sell">Simulate SELL</button>
     <button id="demo-reset">Reset Demo</button>
+    <button id="demo-close">Close Position</button>
   </p>
 
   <p id="demo-status">Automatic trading is OFF.</p>
@@ -359,7 +361,22 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("demo-sell").addEventListener("click", function () {
     processSignal("SELL");
   });
+document.getElementById("demo-close").addEventListener("click", function () {
+  if (!position) {
+    statusEl.textContent = "No open demo position.";
+    return;
+  }
 
+  const price = getPrice();
+  if (price === null) {
+    statusEl.textContent = "Cannot close: no valid price available.";
+    return;
+  }
+
+  autoEl.checked = false;
+  closePosition(price);
+  statusEl.textContent = "Demo position closed manually.";
+});
   autoEl.addEventListener("change", function () {
     if (autoEl.checked) {
       statusEl.textContent = "Automatic demo trading enabled.";
