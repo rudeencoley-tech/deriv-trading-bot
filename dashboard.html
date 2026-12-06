@@ -270,7 +270,7 @@ document.addEventListener("DOMContentLoaded", function () {
     <button id="demo-sell">Simulate SELL</button>
     <button id="demo-reset">Reset Demo</button>
     <button id="demo-close">Close Position</button>
-    <button id="test-loss">Test $10 Loss Limit</button>
+    <button id="test-profit">Test $20 Profit Target</button>
   </p>
 
   <p id="demo-status">Automatic trading is OFF.</p>
@@ -417,13 +417,12 @@ openPosition(direction, price);
   closePosition(price);
   statusEl.textContent = "Demo position closed manually.";
 });
-
-document.getElementById("test-loss").addEventListener("click", function () {
-  totalProfit = -10;
+document.getElementById("test-profit").addEventListener("click", function () {
+  totalProfit = 20;
   dailyLimitReached = true;
   autoEl.checked = false;
-  statusEl.textContent = "Test complete: $10 loss limit reached. Demo trading stopped.";
   updateDisplay();
+  statusEl.textContent = "Test complete: $20 profit target reached. Demo trading stopped.";
 });
   autoEl.addEventListener("change", function () {
     if (autoEl.checked) {
