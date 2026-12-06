@@ -252,6 +252,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
   <p>Virtual Balance: $<span id="demo-balance">1000.00</span></p>
   <p>Total Profit/Loss: $<span id="demo-profit">0.00</span></p>
+  <p>Daily Profit Target: $20</p>
+<p>Maximum Daily Loss: $10</p>
   <p>Open Position: <span id="demo-position">None</span></p>
   <p>Last Trade: <span id="demo-last">None</span></p>
 
@@ -282,6 +284,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   let balance = 1000;
   let totalProfit = 0;
+  let dailyLimitReached = false;
   let position = null;
   const stake = 10;
   let lastSignal = "";
@@ -311,7 +314,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
     totalProfit += result;
     balance += result;
-
+if (totalProfit >= 20 || totalProfit <= -10) {
+  dailyLimitReached = true;
+  autoEl.checked = false;
+  statusEl.textContent = "Daily limit reached. Automatic demo trading stopped.";
+}
     lastEl.textContent =
       position.direction + " closed at " + price.toFixed(2) +
       " | P/L: $" + result.toFixed(2);
@@ -333,6 +340,10 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function processSignal(direction) {
+    if (dailyLimitReached) {
+  statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
+  return;
+}
     const price = getPrice();
 
     if (price === null) {
@@ -350,7 +361,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (position) closePosition(price);
 
-    openPosition(direction, price);
+if (dailyLimitReached) {
+  statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
+  return;
+}
+
+openPosition(direction, price);
     statusEl.textContent = "Demo " + direction + " position active.";
   }
 
@@ -393,6 +409,7 @@ document.getElementById("demo-close").addEventListener("click", function () {
     autoEl.checked = false;
     balance = 1000;
     totalProfit = 0;
+    dailyLimitReached = false;
     position = null;
     lastSignal = "";
     lastEl.textContent = "None";
