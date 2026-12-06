@@ -98,6 +98,7 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
 </div>
 
 
+
 <script>
 document.addEventListener("DOMContentLoaded", function () {
   const start = document.getElementById("start");
@@ -208,9 +209,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (data.tick && typeof data.tick.quote === "number") {
         prices.push(data.tick.quote);
 
-        if (prices.length > 300) {
-          prices.shift();
-        }
+        if (prices.length > 300) prices.shift();
 
         price.textContent = data.tick.quote;
         updateSignal();
@@ -246,6 +245,7 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 </script>
+
 
 
 
