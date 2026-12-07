@@ -431,19 +431,27 @@ openPosition(direction, price);
   statusEl.textContent = "Demo position closed manually.";
 });
 document.getElementById("test-loss").addEventListener("click", function () {
-  totalProfit = -10;
-  dailyLimitReached = true;
   autoEl.checked = false;
+  balance = 990;
+  totalProfit = -10;
+  position = null;
+  dailyLimitReached = true;
+  lastEl.textContent = "Simulated $10 loss-limit test";
   updateDisplay();
   statusEl.textContent = "Test complete: $10 loss limit reached. Demo trading stopped.";
 });
+
 document.getElementById("test-profit").addEventListener("click", function () {
-  totalProfit = 20;
-  dailyLimitReached = true;
   autoEl.checked = false;
+  balance = 1020;
+  totalProfit = 20;
+  position = null;
+  dailyLimitReached = true;
+  lastEl.textContent = "Simulated $20 profit-target test";
   updateDisplay();
   statusEl.textContent = "Test complete: $20 profit target reached. Demo trading stopped.";
 });
+
   autoEl.addEventListener("change", function () {
     if (autoEl.checked) {
       statusEl.textContent = "Automatic demo trading enabled.";
