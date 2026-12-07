@@ -242,9 +242,14 @@ document.addEventListener("DOMContentLoaded", function () {
     status.textContent = "Emergency stop active.";
     signal.textContent = "STOPPED";
 
-    const demoAuto = document.getElementById("demo-auto");
+     const demoAuto = document.getElementById("demo-auto");
     if (demoAuto) {
       demoAuto.checked = false;
+    }
+
+    const demoClose = document.getElementById("demo-close");
+    if (demoClose) {
+      demoClose.click();
     }
   });
   document.getElementById("demo-auto").checked = false;
