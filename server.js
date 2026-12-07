@@ -34,7 +34,7 @@ app.get("/login", (req, res) => {
     response_type: "code",
     client_id: APP_ID,
     redirect_uri: REDIRECT_URI,
-    scope: "trade account_manage",
+    scope: "trade",
     state,
     code_challenge: challenge,
     code_challenge_method: "S256"
