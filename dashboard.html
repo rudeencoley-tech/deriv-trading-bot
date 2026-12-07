@@ -304,7 +304,7 @@ document.addEventListener("DOMContentLoaded", function () {
     return Number.isFinite(value) && value > 0 ? value : null;
   }
 
- function updateDisplay() {
+function updateDisplay() {
   let openProfit = 0;
   const currentPrice = getPrice();
 
@@ -325,12 +325,20 @@ document.addEventListener("DOMContentLoaded", function () {
     ? position.direction + " at " + position.entry.toFixed(2)
     : "None";
 
-    if (currentTotal >= 20 || currentTotal <= -10) {
+  if (currentTotal >= 20 || currentTotal <= -10) {
     dailyLimitReached = true;
     autoEl.checked = false;
-    statusEl.textContent = "Daily limit reached. Demo trading stopped.";
+
+    if (position && currentPrice !== null) {
+      closePosition(currentPrice);
+    } else {
+      statusEl.textContent = position
+        ? "Daily limit reached. Waiting for a valid price to close the position."
+        : "Daily limit reached. Demo trading stopped.";
+    }
   }
 }
+
 
 function closePosition(price) {
     if (!position) return;
