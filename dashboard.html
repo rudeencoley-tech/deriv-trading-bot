@@ -325,6 +325,9 @@ if (typeof window.closeDemoPosition === "function") {
   let position = null;
   const stake = 10;
   let lastSignal = "";
+  let lastTradeTime = 0;
+  let tradeCount = 0;
+const maxTrades = 5;
 
   function getPrice() {
   const el = document.getElementById("price");
@@ -434,37 +437,53 @@ window.closeDemoPosition = function () {
 
   updateDisplay();
 }
-  function processSignal(direction) {
-    if (dailyLimitReached) {
-  statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
-  return;
-}
-    const price = getPrice();
-
-    if (price === null) {
-      statusEl.textContent = "Waiting for a live price.";
-      return;
-    }
-
-    if (direction === "WAIT") {
-      if (position) closePosition(price);
-      statusEl.textContent = "WAIT signal — no new position.";
-      return;
-    }
-
-    if (position && position.direction === direction) return;
-
-    if (position) closePosition(price);
-
-if (dailyLimitReached) {
-  statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
-  return;
-}
-
-openPosition(direction, price);
-    statusEl.textContent = "Demo " + direction + " position active.";
+function processSignal(direction) {
+  if (dailyLimitReached) {
+    statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
+    return;
   }
 
+  const price = getPrice();
+
+  if (price === null) {
+    statusEl.textContent = "Waiting for a live price.";
+    return;
+  }
+
+  // Always allow a WAIT signal to close an open position.
+  if (direction === "WAIT") {
+    if (position) closePosition(price);
+    statusEl.textContent = "WAIT signal — no new position.";
+    return;
+  }
+
+  if (position && position.direction === direction) return;
+
+  // Close an existing position before considering a reversal.
+  if (position) closePosition(price);
+
+  if (dailyLimitReached) {
+    statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
+    return;
+  }
+
+    if (tradeCount >= maxTrades) {
+    autoEl.checked = false;
+    statusEl.textContent = "Maximum of 5 demo trades reached. Trading stopped.";
+    return;
+  }
+  // Enforce a 10-second cooldown before opening a new position.
+  if (Date.now() - lastTradeTime < 10000) {
+    statusEl.textContent = "Cooldown active. Waiting before next demo trade.";
+    return;
+  }
+
+  openPosition(direction, price);
+  tradeCount++;
+  lastTradeTime = Date.now();
+
+  statusEl.textContent = "Demo " + direction + " position active.";
+}
   document.getElementById("demo-buy").addEventListener("click", function () {
     processSignal("BUY");
   });
@@ -528,6 +547,8 @@ document.getElementById("test-profit").addEventListener("click", function () {
   dailyLimitReached = false;
   position = null;
   lastSignal = "";
+   tradeCount = 0;
+lastTradeTime = 0;
   lastEl.textContent = "None";
   statusEl.textContent = "Demo reset. Automatic trading is OFF.";
   updateDisplay();
@@ -543,10 +564,16 @@ setInterval(function () {
                     signal.startsWith("SELL") ? "SELL" :
                     signal.startsWith("WAIT") ? "WAIT" : "";
 
-  if (!direction || direction === lastSignal) return;
+  if (!direction) return;
 
-  lastSignal = direction;
-  processSignal(direction);
+  if (direction === "WAIT") {
+    if (position) processSignal("WAIT");
+    return;
+  }
+
+  if (!position || position.direction !== direction) {
+    processSignal(direction);
+  }
 }, 500);
 })();
 </script>
