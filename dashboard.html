@@ -238,7 +238,7 @@ document.addEventListener("DOMContentLoaded", function () {
     status.textContent = "Connection closed. Automatic demo trading stopped.";
   }
 };
-});
+
 stop.addEventListener("click", function () {
     running = false;
 
@@ -255,10 +255,10 @@ if (typeof window.closeDemoPosition === "function") {
     signal.textContent = "STOPPED";
 
     if (socket) {
-      socket.close();
-      socket = null;
-    }
-  });
+  socket.close();
+  socket = null;
+}
+});
 });
 </script>
 
