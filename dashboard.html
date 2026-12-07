@@ -181,6 +181,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     running = true;
     prices = [];
+    window.lastPriceReceivedAt = null;
     signal.textContent = "WAIT";
     price.textContent = "Connecting...";
     status.textContent = "Connecting to Deriv...";
@@ -209,6 +210,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       if (data.tick && typeof data.tick.quote === "number") {
         prices.push(data.tick.quote);
+        window.lastPriceReceivedAt = Date.now();
 
         if (prices.length > 300) prices.shift();
 
@@ -225,12 +227,17 @@ document.addEventListener("DOMContentLoaded", function () {
     };
 
     socket.onclose = function () {
-      running = false;
-      if (status.textContent !== "Emergency stop active.") {
-        status.textContent = "Connection closed.";
-      }
-    };
-  });
+  running = false;
+
+  const demoAuto = document.getElementById("demo-auto");
+  if (demoAuto) {
+    demoAuto.checked = false;
+  }
+
+  if (status.textContent !== "Emergency stop active.") {
+    status.textContent = "Connection closed. Automatic demo trading stopped.";
+  }
+};
 stop.addEventListener("click", function () {
     running = false;
 
@@ -299,10 +306,19 @@ if (typeof window.closeDemoPosition === "function") {
   let lastSignal = "";
 
   function getPrice() {
-    const el = document.getElementById("price");
-    const value = parseFloat(el.textContent.replace(/,/g, ""));
-    return Number.isFinite(value) && value > 0 ? value : null;
+  const el = document.getElementById("price");
+
+  if (
+    !window.lastPriceReceivedAt ||
+    Date.now() - window.lastPriceReceivedAt > 5000
+  ) {
+    return null;
   }
+
+  const value = parseFloat(el.textContent.replace(/,/g, ""));
+
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
 
 function updateDisplay() {
   let openProfit = 0;
@@ -364,20 +380,26 @@ if (totalProfit >= 20 || totalProfit <= -10) {
     updateDisplay();
   }
 window.closeDemoPosition = function () {
-  const price = getPrice();
+  autoEl.checked = false;
 
   if (!position) {
+    statusEl.textContent = "Emergency stop: no demo position was open.";
     return true;
   }
 
-  if (price === null) {
-    statusEl.textContent = "Emergency stop: waiting for a valid price to close demo position.";
-    return false;
-  }
+  const currentPrice = getPrice();
 
-  autoEl.checked = false;
-  closePosition(price);
-  statusEl.textContent = "Emergency stop: demo position closed.";
+  // If live price is unavailable, close at entry price.
+  const closingPrice = currentPrice !== null
+    ? currentPrice
+    : position.entry;
+
+  closePosition(closingPrice);
+
+  statusEl.textContent = currentPrice !== null
+    ? "Emergency stop: demo position closed."
+    : "Emergency stop: demo position closed at entry price (no live price).";
+
   return true;
 };
   function openPosition(direction, price) {
