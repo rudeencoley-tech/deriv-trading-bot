@@ -226,8 +226,9 @@ document.addEventListener("DOMContentLoaded", function () {
       status.textContent = "Connection error.";
     };
 
-    socket.onclose = function () {
+    socket.onclose = function (event) {
   running = false;
+  const closeCode = event.code;
 
   const demoAuto = document.getElementById("demo-auto");
   if (demoAuto) {
@@ -235,7 +236,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   if (status.textContent !== "Emergency stop active.") {
-    status.textContent = "Connection closed. Automatic demo trading stopped.";
+   status.textContent = "Connection closed. Code: " + closeCode;
   }
 };
 
@@ -254,11 +255,11 @@ if (typeof window.closeDemoPosition === "function") {
     status.textContent = "Emergency stop active.";
     signal.textContent = "STOPPED";
 
-    if (socket) {
-  socket.close();
-  socket = null;
-}
-});
+        if (socket) {
+      socket.close();
+      socket = null;
+    }
+  });
 });
 </script>
 
