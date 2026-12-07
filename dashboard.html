@@ -231,21 +231,22 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     };
   });
- stop.addEventListener("click", function () {
+stop.addEventListener("click", function () {
     running = false;
-
-    status.textContent = "Emergency stop active.";
-    signal.textContent = "STOPPED";
 
     const demoAuto = document.getElementById("demo-auto");
     if (demoAuto) {
       demoAuto.checked = false;
     }
 
-    const demoClose = document.getElementById("demo-close");
-    if (demoClose) {
-      demoClose.click();
+    const currentPrice = getPrice();
+
+    if (position && currentPrice !== null) {
+      closePosition(currentPrice);
     }
+
+    status.textContent = "Emergency stop active.";
+    signal.textContent = "STOPPED";
 
     if (socket) {
       socket.close();
