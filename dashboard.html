@@ -231,18 +231,13 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     };
   });
-  stop.addEventListener("click", function () {
+ stop.addEventListener("click", function () {
     running = false;
-
-    if (socket) {
-      socket.close();
-      socket = null;
-    }
 
     status.textContent = "Emergency stop active.";
     signal.textContent = "STOPPED";
 
-     const demoAuto = document.getElementById("demo-auto");
+    const demoAuto = document.getElementById("demo-auto");
     if (demoAuto) {
       demoAuto.checked = false;
     }
@@ -251,11 +246,12 @@ document.addEventListener("DOMContentLoaded", function () {
     if (demoClose) {
       demoClose.click();
     }
-  });
-  document.getElementById("demo-auto").checked = false;
-});
-</script>
 
+    if (socket) {
+      socket.close();
+      socket = null;
+    }
+  });
 
 
 <section id="demo-simulator" style="padding:20px;margin:20px 0;border:2px solid #16a34a;border-radius:12px;">
