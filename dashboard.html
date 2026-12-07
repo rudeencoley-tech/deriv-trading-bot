@@ -110,6 +110,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const market = document.getElementById("market");
 
   let socket = null;
+  let pingInterval = null;
   let prices = [];
   let running = false;
 
@@ -191,17 +192,24 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     socket.onopen = function () {
-      socket.send(JSON.stringify({
-        ticks: market.value,
-        subscribe: 1,
-        req_id: 1
-      }));
+  socket.send(JSON.stringify({
+    ticks: market.value,
+    subscribe: 1,
+    req_id: 1
+  }));
 
-      status.textContent = "Connected. Collecting prices...";
-    };
+  status.textContent = "Connected. Collecting prices...";
+        if (pingInterval) clearInterval(pingInterval);
 
-    socket.onmessage = function (event) {
-      const data = JSON.parse(event.data);
+  pingInterval = setInterval(function () {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ ping: 1 }));
+    }
+  }, 30000);
+};
+
+socket.onmessage = function (event) {
+  const data = JSON.parse(event.data);
 
       if (data.error) {
         status.textContent = "Deriv error: " + data.error.message;
@@ -228,6 +236,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
    socket.onclose = function (event) {
   running = false;
+       if (pingInterval) clearInterval(pingInterval);
+  pingInterval = null;
 
   const closeCode = event.code;
 
@@ -249,6 +259,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
 stop.addEventListener("click", function () {
     running = false;
+  if (pingInterval) clearInterval(pingInterval);
+pingInterval = null;
 
     const demoAuto = document.getElementById("demo-auto");
     if (demoAuto) {
