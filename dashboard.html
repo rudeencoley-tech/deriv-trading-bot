@@ -226,8 +226,9 @@ document.addEventListener("DOMContentLoaded", function () {
       status.textContent = "Connection error.";
     };
 
-    socket.onclose = function (event) {
+   socket.onclose = function (event) {
   running = false;
+
   const closeCode = event.code;
 
   const demoAuto = document.getElementById("demo-auto");
@@ -235,11 +236,17 @@ document.addEventListener("DOMContentLoaded", function () {
     demoAuto.checked = false;
   }
 
+  if (typeof window.closeDemoPosition === "function") {
+    window.closeDemoPosition();
+  }
+
   if (status.textContent !== "Emergency stop active.") {
-   status.textContent = "Connection closed. Code: " + closeCode;
+    status.textContent =
+      "Connection closed. Code: " + closeCode;
   }
 };
   });
+
 stop.addEventListener("click", function () {
     running = false;
 
