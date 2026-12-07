@@ -239,11 +239,9 @@ stop.addEventListener("click", function () {
       demoAuto.checked = false;
     }
 
-    const currentPrice = getPrice();
-
-    if (position && currentPrice !== null) {
-      closePosition(currentPrice);
-    }
+if (typeof window.closeDemoPosition === "function") {
+  window.closeDemoPosition();
+}
 
     status.textContent = "Emergency stop active.";
     signal.textContent = "STOPPED";
@@ -365,7 +363,17 @@ if (totalProfit >= 20 || totalProfit <= -10) {
     position = null;
     updateDisplay();
   }
+window.closeDemoPosition = function () {
+  const price = getPrice();
 
+  if (position && price !== null) {
+    autoEl.checked = false;
+    closePosition(price);
+    return true;
+  }
+
+  return false;
+};
   function openPosition(direction, price) {
     if (position) return;
 
