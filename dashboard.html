@@ -366,26 +366,20 @@ if (totalProfit >= 20 || totalProfit <= -10) {
 window.closeDemoPosition = function () {
   const price = getPrice();
 
-  if (position && price !== null) {
-    autoEl.checked = false;
-    closePosition(price);
+  if (!position) {
     return true;
   }
 
-  return false;
-};
-  function openPosition(direction, price) {
-    if (position) return;
-
-    position = {
-      direction: direction,
-      entry: price
-    };
-
-    lastEl.textContent = direction + " opened at " + price.toFixed(2);
-    updateDisplay();
+  if (price === null) {
+    statusEl.textContent = "Emergency stop: waiting for a valid price to close demo position.";
+    return false;
   }
 
+  autoEl.checked = false;
+  closePosition(price);
+  statusEl.textContent = "Emergency stop: demo position closed.";
+  return true;
+};
   function processSignal(direction) {
     if (dailyLimitReached) {
   statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
