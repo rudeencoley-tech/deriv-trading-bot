@@ -380,6 +380,17 @@ window.closeDemoPosition = function () {
   statusEl.textContent = "Emergency stop: demo position closed.";
   return true;
 };
+  function openPosition(direction, price) {
+  position = {
+    direction: direction,
+    entry: price
+  };
+
+  lastEl.textContent =
+    direction + " opened at " + price.toFixed(2);
+
+  updateDisplay();
+}
   function processSignal(direction) {
     if (dailyLimitReached) {
   statusEl.textContent = "Daily limit reached. Demo trading is stopped.";
