@@ -251,7 +251,8 @@ if (typeof window.closeDemoPosition === "function") {
       socket = null;
     }
   });
-
+});
+</script>
 
 <section id="demo-simulator" style="padding:20px;margin:20px 0;border:2px solid #16a34a;border-radius:12px;">
   <h2>Automatic Demo Trade Simulator</h2>
@@ -260,7 +261,7 @@ if (typeof window.closeDemoPosition === "function") {
   <p>Virtual Balance: $<span id="demo-balance">1000.00</span></p>
   <p>Total Profit/Loss: $<span id="demo-profit">0.00</span></p>
   <p>Daily Profit Target: $20</p>
-<p>Maximum Daily Loss: $10</p>
+  <p>Maximum Daily Loss: $10</p>
   <p>Open Position: <span id="demo-position">None</span></p>
   <p>Last Trade: <span id="demo-last">None</span></p>
 
@@ -268,7 +269,6 @@ if (typeof window.closeDemoPosition === "function") {
     <input type="checkbox" id="demo-auto">
     Enable Automatic Demo Trading
   </label>
-
   <p>
     <button id="demo-buy">Simulate BUY</button>
     <button id="demo-sell">Simulate SELL</button>
