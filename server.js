@@ -17,6 +17,9 @@ app.get("/", (req, res) => {
   res.sendFile(new URL("./dashboard.html", import.meta.url).pathname);
 });
 
+app.get("/manifest.json", (req, res) => {
+  res.sendFile(new URL("./manifest.json", import.meta.url).pathname);
+});
 app.get("/login", (req, res) => {
   const verifier = crypto.randomBytes(32).toString("base64url");
   const challenge = crypto
