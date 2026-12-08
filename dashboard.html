@@ -239,7 +239,8 @@ socket.onmessage = function (event) {
 
    socket.onclose = function (event) {
   running = false;
-       if (pingInterval) clearInterval(pingInterval);
+
+  if (pingInterval) clearInterval(pingInterval);
   pingInterval = null;
 
   const closeCode = event.code;
@@ -254,14 +255,19 @@ socket.onmessage = function (event) {
   }
 
   if (intentionalStop) {
-  status.textContent = "Monitoring stopped.";
-  intentionalStop = false;
-} else if (status.textContent !== "Emergency stop active.") {
-  status.textContent = "Connection closed. Code: " + closeCode;
-}
+    status.textContent = "Monitoring stopped.";
+
+    const demoStatus = document.getElementById("demo-status");
+    if (demoStatus) {
+      demoStatus.textContent = "Monitoring stopped.";
+    }
+
+    intentionalStop = false;
+  } else if (status.textContent !== "Emergency stop active.") {
+    status.textContent = "Connection closed. Code: " + closeCode;
+  }
 };
   });
-
   document.getElementById("stop-monitoring").addEventListener("click", function () {
   running = false;
     intentionalStop = true;
