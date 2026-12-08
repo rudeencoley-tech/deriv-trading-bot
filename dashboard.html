@@ -87,6 +87,7 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
 <div class="card">
   <h3>Bot controls</h3>
   <button id="start">Start monitoring</button>
+  <button id="stop-monitoring" type="button">Stop Monitoring</button>
   <button class="stop" id="stop">Emergency stop</button>
   <p id="status">Monitoring stopped</p>
 </div>
@@ -113,6 +114,7 @@ document.addEventListener("DOMContentLoaded", function () {
   let pingInterval = null;
   let prices = [];
   let running = false;
+  let intentionalStop = false;
 
   function calculateEMA(values, period) {
     if (values.length < period) return null;
@@ -187,6 +189,7 @@ document.addEventListener("DOMContentLoaded", function () {
     price.textContent = "Connecting...";
     status.textContent = "Connecting to Deriv...";
 
+    intentionalStop = false;
     socket = new WebSocket(
       "wss://api.derivws.com/trading/v1/options/ws/public"
     );
@@ -250,13 +253,29 @@ socket.onmessage = function (event) {
     window.closeDemoPosition();
   }
 
-  if (status.textContent !== "Emergency stop active.") {
-    status.textContent =
-      "Connection closed. Code: " + closeCode;
-  }
+  if (intentionalStop) {
+  status.textContent = "Monitoring stopped.";
+  intentionalStop = false;
+} else if (status.textContent !== "Emergency stop active.") {
+  status.textContent = "Connection closed. Code: " + closeCode;
+}
 };
   });
 
+  document.getElementById("stop-monitoring").addEventListener("click", function () {
+  running = false;
+    intentionalStop = true;
+
+  if (pingInterval) clearInterval(pingInterval);
+  pingInterval = null;
+
+  if (socket) {
+    socket.close();
+    socket = null;
+  } else {
+    status.textContent = "Monitoring stopped.";
+  }
+});
 stop.addEventListener("click", function () {
     running = false;
   if (pingInterval) clearInterval(pingInterval);
