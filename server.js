@@ -20,6 +20,13 @@ app.get("/", (req, res) => {
 app.get("/manifest.json", (req, res) => {
   res.sendFile(new URL("./manifest.json", import.meta.url).pathname);
 });
+app.get("/icons/redeen-app-icon-192.png", (req, res) => {
+  res.sendFile(new URL("./icons/redeen-app-icon-192.png", import.meta.url).pathname);
+});
+
+app.get("/icons/redeen-app-icon-512.png", (req, res) => {
+  res.sendFile(new URL("./icons/redeen-app-icon-512.png", import.meta.url).pathname);
+});
 app.get("/login", (req, res) => {
   const verifier = crypto.randomBytes(32).toString("base64url");
   const challenge = crypto
