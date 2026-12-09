@@ -1,9 +1,18 @@
 
 import express from "express";
 import crypto from "node:crypto";
+import pg from "pg";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const { Pool } = pg;
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: {
+    rejectUnauthorized: false
+  }
+});
 
 const APP_ID = "359E8y7qteICMmnb8xZly";
 const REDIRECT_URI =
@@ -126,6 +135,15 @@ app.get("/status", (req, res) => {
   });
 });
 
+app.get("/db-test", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ database: "connected" });
+  } catch (error) {
+    console.error("Database connection failed:", error.message);
+    res.status(500).json({ database: "not connected" });
+  }
+});
 app.listen(PORT, () => {
   console.log(`Trading bot server running on port ${PORT}`);
 });
