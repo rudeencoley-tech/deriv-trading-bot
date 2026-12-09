@@ -163,8 +163,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const rs = averageGain / averageLoss;
     return 100 - (100 / (1 + rs));
   }
-
-  function updateSignal() {
+ 
+ function updateSignal() {
     const ema9 = calculateEMA(prices, 9);
     const ema21 = calculateEMA(prices, 21);
     const rsi = calculateRSI(prices, 14);
