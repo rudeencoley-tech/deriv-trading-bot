@@ -5,6 +5,7 @@
   "description": "Deriv Synthetic Indices Trading Dashboard",
   "start_url": "/",
   "scope": "/",
+  "id": "/",
   "display": "standalone",
   "background_color": "#101827",
   "theme_color": "#101827",
