@@ -2,92 +2,333 @@
 import express from "express";
 import crypto from "node:crypto";
 import pg from "pg";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const { Pool } = pg;
 
+const APP_ID = "359E8y7qteICMmnb8xZly";
+const REDIRECT_URI = "https://deriv-trading-bot-2cyc.onrender.com/auth/callback";
+const API_BASE = "https://api.derivws.com";
+
+const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const OAUTH_MAX_AGE_MS = 10 * 60 * 1000;
+
+const SESSION_COOKIE = "redeen_session";
+const OAUTH_COOKIE = "redeen_oauth";
+
+if (!process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL is not configured.");
+}
+
+if (!/^[a-fA-F0-9]{64}$/.test(process.env.TOKEN_ENCRYPTION_KEY || "")) {
+  throw new Error("TOKEN_ENCRYPTION_KEY must be 64 hexadecimal characters.");
+}
+
+const encryptionKey = Buffer.from(process.env.TOKEN_ENCRYPTION_KEY, "hex");
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false
-  }
+  ssl: { rejectUnauthorized: false }
 });
 
-const APP_ID = "359E8y7qteICMmnb8xZly";
-const REDIRECT_URI =
-  "https://deriv-trading-bot-2cyc.onrender.com/auth/callback";
+const here = path.dirname(fileURLToPath(import.meta.url));
 
-const pendingLogins = new Map();
-let accessToken = null;
-let tokenExpiresAt = null;
+const sha256 = value =>
+  crypto.createHash("sha256").update(value).digest("hex");
 
-app.get("/", (req, res) => {
-  res.sendFile(new URL("./dashboard.html", import.meta.url).pathname);
-});
-
-app.get("/manifest.json", (req, res) => {
-  res.sendFile(new URL("./manifest.json", import.meta.url).pathname);
-});
-
-app.get("/sw.js", (req, res) => {
-  res.sendFile(new URL("./sw.js", import.meta.url).pathname);
-});
-
-app.get("/icons/redeen-app-icon-192.png", (req, res) => {
-  res.sendFile(new URL("./icons/redeen-app-icon-192.png", import.meta.url).pathname);
-});
-app.get("/icons/redeen-app-icon-512.png", (req, res) => {
-  res.sendFile(new URL("./icons/redeen-app-icon-512.png", import.meta.url).pathname);
-});
-app.get("/login", (req, res) => {
-  const verifier = crypto.randomBytes(32).toString("base64url");
-  const challenge = crypto
-    .createHash("sha256")
-    .update(verifier)
+const sign = value =>
+  crypto.createHmac("sha256", encryptionKey)
+    .update(value)
     .digest("base64url");
 
-  const state = crypto.randomBytes(24).toString("hex");
-  pendingLogins.set(state, {
-    verifier,
-    createdAt: Date.now()
-  });
+function encrypt(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
 
-  const params = new URLSearchParams({
-    response_type: "code",
-    client_id: APP_ID,
-    redirect_uri: REDIRECT_URI,
-    scope: "trade",
-    state,
-    code_challenge: challenge,
-    code_challenge_method: "S256"
-  });
+  const ciphertext = Buffer.concat([
+    cipher.update(value, "utf8"),
+    cipher.final()
+  ]);
 
-  res.redirect(
-    `https://auth.deriv.com/oauth2/auth?${params.toString()}`
+  return {
+    ciphertext: ciphertext.toString("base64"),
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64")
+  };
+}
+
+function decrypt(record) {
+  const decipher = crypto.createDecipheriv(
+    "aes-256-gcm",
+    encryptionKey,
+    Buffer.from(record.iv, "base64")
   );
+
+  decipher.setAuthTag(Buffer.from(record.tag, "base64"));
+
+  return Buffer.concat([
+    decipher.update(Buffer.from(record.ciphertext, "base64")),
+    decipher.final()
+  ]).toString("utf8");
+}
+
+function setSignedCookie(res, name, value, seconds) {
+  const signed = `${value}.${sign(value)}`;
+
+  res.append(
+    "Set-Cookie",
+    `${name}=${encodeURIComponent(signed)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seconds}`
+  );
+}
+
+function readSignedCookie(req, name) {
+  const cookies = req.headers.cookie || "";
+  const item = cookies.split(";").find(part =>
+    part.trim().startsWith(name + "=")
+  );
+
+  if (!item) return null;
+
+  let raw;
+
+  try {
+    raw = decodeURIComponent(item.trim().slice(name.length + 1));
+  } catch {
+    return null;
+  }
+
+  const dot = raw.lastIndexOf(".");
+  if (dot <= 0) return null;
+
+  const value = raw.slice(0, dot);
+  const supplied = Buffer.from(raw.slice(dot + 1));
+  const expected = Buffer.from(sign(value));
+
+  if (
+    supplied.length !== expected.length ||
+    !crypto.timingSafeEqual(supplied, expected)
+  ) {
+    return null;
+  }
+
+  return value;
+}
+
+function clearCookie(res, name) {
+  res.append(
+    "Set-Cookie",
+    `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+  );
+}
+
+function sendError(res, status, message) {
+  return res.status(status).send(`
+    <!doctype html>
+    <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Redeen Bot</title>
+      </head>
+      <body style="font-family:Arial;padding:32px;background:#101827;color:white">
+        <h2>Connection not completed</h2>
+        <p>${message}</p>
+        <a style="color:#8ab4ff" href="/">Return to dashboard</a>
+      </body>
+    </html>
+  `);
+}
+
+async function initialiseDatabase() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS redeen_sessions (
+      session_hash TEXT PRIMARY KEY,
+      token_ciphertext TEXT NOT NULL,
+      token_iv TEXT NOT NULL,
+      token_tag TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      account_type TEXT NOT NULL CHECK (account_type = 'real'),
+      balance NUMERIC,
+      currency TEXT,
+      token_expires_at TIMESTAMPTZ NOT NULL,
+      session_expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS redeen_oauth_pending (
+      state_hash TEXT PRIMARY KEY,
+      browser_hash TEXT NOT NULL,
+      verifier_ciphertext TEXT NOT NULL,
+      verifier_iv TEXT NOT NULL,
+      verifier_tag TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS redeen_sessions_expiry_idx
+    ON redeen_sessions(session_expires_at);
+
+    CREATE INDEX IF NOT EXISTS redeen_oauth_expiry_idx
+    ON redeen_oauth_pending(expires_at);
+  `);
+
+  await pool.query(
+    "DELETE FROM redeen_oauth_pending WHERE expires_at < NOW()"
+  );
+
+  await pool.query(`
+    DELETE FROM redeen_sessions
+    WHERE session_expires_at < NOW()
+    OR token_expires_at < NOW()
+  `);
+}
+
+async function getSession(req) {
+  const sessionId = readSignedCookie(req, SESSION_COOKIE);
+  if (!sessionId) return null;
+
+  const result = await pool.query(
+    `SELECT * FROM redeen_sessions
+     WHERE session_hash = $1
+     AND session_expires_at > NOW()
+     AND token_expires_at > NOW()
+     AND account_type = 'real'`,
+    [sha256(sessionId)]
+  );
+
+  return result.rows[0] || null;
+}
+
+app.set("trust proxy", 1);
+app.use(express.json({ limit: "20kb" }));
+app.use(express.urlencoded({ extended: false }));
+
+app.get("/", (req, res) =>
+  res.sendFile(path.join(here, "dashboard.html"))
+);
+
+app.get("/manifest.json", (req, res) =>
+  res.sendFile(path.join(here, "manifest.json"))
+);
+
+app.get("/sw.js", (req, res) =>
+  res.sendFile(path.join(here, "sw.js"))
+);
+
+app.get("/icons/redeen-app-icon-192.png", (req, res) =>
+  res.sendFile(path.join(here, "icons/redeen-app-icon-192.png"))
+);
+
+app.get("/icons/redeen-app-icon-512.png", (req, res) =>
+  res.sendFile(path.join(here, "icons/redeen-app-icon-512.png"))
+);
+
+app.get("/login", async (req, res) => {
+  try {
+    const verifier = crypto.randomBytes(48).toString("base64url");
+
+    const challenge = crypto.createHash("sha256")
+      .update(verifier)
+      .digest("base64url");
+
+    const state = crypto.randomBytes(32).toString("hex");
+    const browserId = crypto.randomBytes(32).toString("hex");
+
+    const encryptedVerifier = encrypt(verifier);
+    const expiresAt = new Date(Date.now() + OAUTH_MAX_AGE_MS);
+
+    await pool.query(
+      "DELETE FROM redeen_oauth_pending WHERE expires_at < NOW()"
+    );
+
+    await pool.query(
+      `INSERT INTO redeen_oauth_pending
+       (state_hash, browser_hash, verifier_ciphertext,
+        verifier_iv, verifier_tag, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        sha256(state),
+        sha256(browserId),
+        encryptedVerifier.ciphertext,
+        encryptedVerifier.iv,
+        encryptedVerifier.tag,
+        expiresAt
+      ]
+    );
+
+    setSignedCookie(res, OAUTH_COOKIE, browserId, 600);
+
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: APP_ID,
+      redirect_uri: REDIRECT_URI,
+      scope: "trade",
+      state,
+      code_challenge: challenge,
+      code_challenge_method: "S256"
+    });
+
+    res.redirect(
+      `https://auth.deriv.com/oauth2/auth?${params.toString()}`
+    );
+  } catch (error) {
+    console.error("Login start failed:", error.message);
+    sendError(res, 500, "Could not start Deriv login. Please try again.");
+  }
 });
 
 app.get("/auth/callback", async (req, res) => {
   const { code, state, error } = req.query;
 
   if (error) {
-    return res.status(400).send("Deriv authorization was cancelled or denied.");
+    clearCookie(res, OAUTH_COOKIE);
+    return sendError(res, 400, "Deriv authorization was cancelled or denied.");
   }
 
-  const login = pendingLogins.get(state);
-  pendingLogins.delete(state);
-
-  if (
-    !code ||
-    !login ||
-    Date.now() - login.createdAt > 10 * 60 * 1000
-  ) {
-    return res.status(400).send("Invalid or expired login request.");
+  if (typeof code !== "string" || typeof state !== "string") {
+    clearCookie(res, OAUTH_COOKIE);
+    return sendError(res, 400, "The Deriv login response was incomplete.");
   }
 
   try {
-    const response = await fetch(
+    const browserId = readSignedCookie(req, OAUTH_COOKIE);
+
+    if (!browserId) {
+      return sendError(
+        res,
+        400,
+        "Your login session could not be verified. Please start again."
+      );
+    }
+
+    const pendingResult = await pool.query(
+      `DELETE FROM redeen_oauth_pending
+       WHERE state_hash = $1
+       AND browser_hash = $2
+       AND expires_at > NOW()
+       RETURNING verifier_ciphertext, verifier_iv, verifier_tag`,
+      [sha256(state), sha256(browserId)]
+    );
+
+    clearCookie(res, OAUTH_COOKIE);
+
+    if (pendingResult.rowCount !== 1) {
+      return sendError(
+        res,
+        400,
+        "This login request expired or could not be verified. Please try again."
+      );
+    }
+
+    const pendingLogin = pendingResult.rows[0];
+
+    const verifier = decrypt({
+      ciphertext: pendingLogin.verifier_ciphertext,
+      iv: pendingLogin.verifier_iv,
+      tag: pendingLogin.verifier_tag
+    });
+    const tokenResponse = await fetch(
       "https://auth.deriv.com/oauth2/token",
       {
         method: "POST",
@@ -98,41 +339,196 @@ app.get("/auth/callback", async (req, res) => {
           grant_type: "authorization_code",
           client_id: APP_ID,
           code,
-          code_verifier: login.verifier,
+          code_verifier: verifier,
           redirect_uri: REDIRECT_URI
         })
       }
     );
 
-    const result = await response.json();
+    const tokenResult = await tokenResponse.json();
 
-    if (!response.ok || !result.access_token) {
-      console.error("Deriv token exchange failed:", result.error || response.status);
-      return res.status(400).send("Deriv login failed. Check Render logs.");
+    if (
+      !tokenResponse.ok ||
+      typeof tokenResult.access_token !== "string" ||
+      !Number.isFinite(Number(tokenResult.expires_in))
+    ) {
+      console.error(
+        "Deriv token exchange failed:",
+        tokenResult.error || tokenResponse.status
+      );
+
+      return sendError(
+        res,
+        400,
+        "Deriv could not complete authorization. Please try connecting again."
+      );
     }
 
-    accessToken = result.access_token;
-    tokenExpiresAt = Date.now() + result.expires_in * 1000;
+    const accountsResponse = await fetch(
+      `${API_BASE}/trading/v1/options/accounts`,
+      {
+        headers: {
+          Authorization: `Bearer ${tokenResult.access_token}`
+        }
+      }
+    );
 
-    res.send(`
-      <h1>Deriv login successful!</h1>
-      <p>Your account is connected.</p>
-      <p>Automatic trading is still disabled.</p>
-      <a href="/status">Check connection status</a>
-    `);
+    const accountsResult = await accountsResponse.json();
+
+    if (!accountsResponse.ok || !Array.isArray(accountsResult.data)) {
+      console.error(
+        "Deriv account verification failed:",
+        accountsResponse.status
+      );
+
+      return sendError(
+        res,
+        502,
+        "Deriv could not verify your trading accounts. No token was saved."
+      );
+    }
+
+    const realAccounts = accountsResult.data.filter(account =>
+      account &&
+      account.account_type === "real" &&
+      account.status === "active" &&
+      typeof account.account_id === "string" &&
+      account.account_id.length > 0
+    );
+
+    if (realAccounts.length === 0) {
+      return sendError(
+        res,
+        403,
+        "No active real Options account was found. Demo accounts are not accepted."
+      );
+    }
+
+    if (realAccounts.length > 1) {
+      return sendError(
+        res,
+        409,
+        "More than one active real Options account was found. Account selection must be added before login can finish safely."
+      );
+    }
+
+    const account = realAccounts[0];
+
+    const tokenExpiry =
+      Date.now() + Number(tokenResult.expires_in) * 1000;
+
+    const sessionExpiry = Math.min(
+      Date.now() + SESSION_MAX_AGE_MS,
+      tokenExpiry
+    );
+
+    if (!Number.isFinite(tokenExpiry) || tokenExpiry <= Date.now()) {
+      return sendError(res, 400, "Deriv returned an invalid token expiry.");
+    }
+
+    const sessionId = crypto.randomBytes(32).toString("hex");
+    const encryptedToken = encrypt(tokenResult.access_token);
+
+    await pool.query(
+      `INSERT INTO redeen_sessions
+       (session_hash, token_ciphertext, token_iv, token_tag,
+        account_id, account_type, balance, currency,
+        token_expires_at, session_expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'real', $6, $7, $8, $9)`,
+      [
+        sha256(sessionId),
+        encryptedToken.ciphertext,
+        encryptedToken.iv,
+        encryptedToken.tag,
+        account.account_id,
+        account.balance ?? null,
+        account.currency ?? null,
+        new Date(tokenExpiry),
+        new Date(sessionExpiry)
+      ]
+    );
+
+    setSignedCookie(
+      res,
+      SESSION_COOKIE,
+      sessionId,
+      Math.max(1, Math.floor((sessionExpiry - Date.now()) / 1000))
+    );
+
+    res.redirect("/?connected=1");
   } catch (err) {
-    console.error("OAuth connection error:", err.message);
-    res.status(500).send("Could not complete Deriv login.");
+    console.error("OAuth callback failed:", err.message);
+    sendError(
+      res,
+      500,
+      "Could not safely finish Deriv login. Please try again."
+    );
   }
 });
 
-app.get("/status", (req, res) => {
-  res.json({
-    server: "online",
-    derivConnected: Boolean(accessToken),
-    tokenExpiresAt,
-    tradingEnabled: false
-  });
+app.get("/status", async (req, res) => {
+  try {
+    const session = await getSession(req);
+
+    if (!session) {
+      clearCookie(res, SESSION_COOKIE);
+
+      return res.json({
+        server: "online",
+        derivConnected: false,
+        tradingEnabled: false
+      });
+    }
+
+    res.json({
+      server: "online",
+      derivConnected: true,
+      accountType: "real",
+      accountId: session.account_id,
+      balance: session.balance === null
+        ? null
+        : Number(session.balance),
+      currency: session.currency,
+      tokenExpiresAt: new Date(
+        session.token_expires_at
+      ).toISOString(),
+      sessionExpiresAt: new Date(
+        session.session_expires_at
+      ).toISOString(),
+      tradingEnabled: false
+    });
+  } catch (error) {
+    console.error("Status check failed:", error.message);
+
+    res.status(500).json({
+      server: "online",
+      derivConnected: false,
+      tradingEnabled: false
+    });
+  }
+});
+
+app.post("/disconnect", async (req, res) => {
+  try {
+    const sessionId = readSignedCookie(req, SESSION_COOKIE);
+
+    if (sessionId) {
+      await pool.query(
+        "DELETE FROM redeen_sessions WHERE session_hash = $1",
+        [sha256(sessionId)]
+      );
+    }
+
+    clearCookie(res, SESSION_COOKIE);
+
+    res.json({
+      disconnected: true,
+      tradingEnabled: false
+    });
+  } catch (error) {
+    console.error("Disconnect failed:", error.message);
+    res.status(500).json({ disconnected: false });
+  }
 });
 
 app.get("/db-test", async (req, res) => {
@@ -144,6 +540,16 @@ app.get("/db-test", async (req, res) => {
     res.status(500).json({ database: "not connected" });
   }
 });
-app.listen(PORT, () => {
-  console.log(`Trading bot server running on port ${PORT}`);
+
+async function start() {
+  await initialiseDatabase();
+
+  app.listen(PORT, () => {
+    console.log(`Redeen Smart Trading Bot server running on port ${PORT}`);
+  });
+}
+
+start().catch(error => {
+  console.error("Server startup failed:", error.message);
+  process.exit(1);
 });
