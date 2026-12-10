@@ -467,6 +467,110 @@ app.get("/auth/callback", async (req, res) => {
   }
 });
 
+async function getLiveDerivBalance(session) {
+  if (session.account_type !== "real") {
+    throw new Error("Only real accounts are accepted.");
+  }
+
+  const accessToken = decrypt({
+    ciphertext: session.token_ciphertext,
+    iv: session.token_iv,
+    tag: session.token_tag
+  });
+
+  const otpResponse = await fetch(
+    `${API_BASE}/trading/v1/options/accounts/${encodeURIComponent(session.account_id)}/otp`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
+    }
+  );
+
+  if (!otpResponse.ok) {
+    throw new Error("Could not authenticate the balance connection.");
+  }
+
+  const otpResult = await otpResponse.json();
+  const wsUrl = otpResult?.data?.url;
+
+  if (
+    typeof wsUrl !== "string" ||
+    !wsUrl.startsWith(
+      "wss://api.derivws.com/trading/v1/options/ws/real?"
+    )
+  ) {
+    throw new Error("Deriv did not return a valid real-account connection.");
+  }
+
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let finished = false;
+
+    const timeout = setTimeout(() => {
+      finish(new Error("Deriv balance request timed out."));
+    }, 10000);
+
+    function finish(error, result) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+
+      try {
+        ws.close();
+      } catch {}
+
+      if (error) reject(error);
+      else resolve(result);
+    }
+
+    ws.on("open", () => {
+      ws.send(JSON.stringify({
+        balance: 1,
+        subscribe: 1,
+        req_id: 1
+      }));
+    });
+
+    ws.on("message", (raw) => {
+      let message;
+
+      try {
+        message = JSON.parse(raw.toString());
+      } catch {
+        return finish(new Error("Invalid balance response."));
+      }
+
+      if (message.error) {
+        return finish(new Error("Deriv rejected the balance request."));
+      }
+
+      if (
+        message.msg_type === "balance" &&
+        message.balance &&
+        Number.isFinite(Number(message.balance.balance)) &&
+        message.balance.currency
+      ) {
+        finish(null, {
+          balance: Number(message.balance.balance),
+          currency: String(message.balance.currency)
+        });
+      }
+    });
+
+    ws.on("error", () => {
+      finish(new Error("Deriv balance connection failed."));
+    });
+
+    ws.on("close", () => {
+      if (!finished) {
+        finish(new Error("Deriv closed the balance connection."));
+      }
+    });
+  });
+}
+
 app.get("/status", async (req, res) => {
   try {
     const session = await getSession(req);
