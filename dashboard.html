@@ -63,9 +63,11 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
 
 <div class="grid">
   <div class="card">
-    <p class="muted">Account Balance</p>
-    <div class="value" id="balance">Not connected</div>
-  </div>
+  <p class="muted">Account Balance</p>
+  <div class="value" id="balance">Not connected</div>
+  <p class="muted">Account Type</p>
+  <div class="value" id="account-type">Not connected</div>
+</div>
   <div class="card">
     <p class="muted">Current Price</p>
     <div class="value" id="price">Waiting...</div>
@@ -113,6 +115,31 @@ document.addEventListener("DOMContentLoaded", function () {
   const signal = document.getElementById("signal");
   const price = document.getElementById("price");
   const market = document.getElementById("market");
+  const balanceDisplay = document.getElementById("balance");
+const accountTypeDisplay = document.getElementById("account-type");
+
+fetch("/status", { credentials: "same-origin" })
+  .then(function (response) {
+    if (!response.ok) throw new Error("Could not load account status");
+    return response.json();
+  })
+  .then(function (data) {
+    if (data.derivConnected) {
+      balanceDisplay.textContent =
+        Number(data.balance).toFixed(2) + " " + (data.currency || "USD");
+
+      accountTypeDisplay.textContent =
+        (data.accountType || "Unknown").toUpperCase();
+    } else {
+      balanceDisplay.textContent = "Not connected";
+      accountTypeDisplay.textContent = "Not connected";
+    }
+  })
+  .catch(function (error) {
+    console.error("Account status error:", error);
+    balanceDisplay.textContent = "Unavailable";
+    accountTypeDisplay.textContent = "Unavailable";
+  });
 
   let socket = null;
   let pingInterval = null;
