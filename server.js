@@ -10,7 +10,7 @@ const PORT = process.env.PORT || 3000;
 const { Pool } = pg;
 
 const APP_ID = "359E8y7qteICMmnb8xZly";
-const REDIRECT_URI = "https://deriv-trading-bot-2cyc.onrender.com/auth/callback";
+const REDIRECT_URI = "https://deriv-trading-bot-1-0c2p.onrender.com/auth/callback";
 const API_BASE = "https://api.derivws.com";
 
 const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
