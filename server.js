@@ -585,15 +585,20 @@ app.get("/status", async (req, res) => {
       });
     }
 
+    let liveBalance = null;
+
+try {
+  liveBalance = await getLiveDerivBalance(session);
+} catch (error) {
+  console.error("Live balance refresh failed:", error.message);
+}
     res.json({
       server: "online",
       derivConnected: true,
       accountType: "real",
       accountId: session.account_id,
-      balance: session.balance === null
-        ? null
-        : Number(session.balance),
-      currency: session.currency,
+      balance: liveBalance ? liveBalance.balance : null,
+currency: liveBalance ? liveBalance.currency : session.currency,
       tokenExpiresAt: new Date(
         session.token_expires_at
       ).toISOString(),
