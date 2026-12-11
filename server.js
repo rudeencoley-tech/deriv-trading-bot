@@ -608,6 +608,7 @@ currency: liveBalance ? liveBalance.currency : session.currency,
       sessionExpiresAt: new Date(
         session.session_expires_at
       ).toISOString(),
+      emergencyStopActive: session.emergency_stop_active,
       tradingEnabled: false
     });
   } catch (error) {
