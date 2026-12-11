@@ -146,6 +146,7 @@ fetch("/status", { credentials: "same-origin" })
   let prices = [];
   let running = false;
   let intentionalStop = false;
+  let emergencyStopActive = false;
 
   function calculateEMA(values, period) {
     if (values.length < period) return null;
@@ -210,8 +211,8 @@ fetch("/status", { credentials: "same-origin" })
     }
   }
 
-  start.addEventListener("click", function () {
-    if (running) return;
+ start.addEventListener("click", function () {
+    if (running || emergencyStopActive) return;
 
     running = true;
     prices = [];
@@ -314,6 +315,7 @@ socket.onmessage = function (event) {
   }
 });
 stop.addEventListener("click", function () {
+    emergencyStopActive = true;
     running = false;
   if (pingInterval) clearInterval(pingInterval);
 pingInterval = null;
