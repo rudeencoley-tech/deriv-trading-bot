@@ -314,30 +314,53 @@ socket.onmessage = function (event) {
     status.textContent = "Monitoring stopped.";
   }
 });
-stop.addEventListener("click", function () {
-    emergencyStopActive = true;
-    running = false;
-  if (pingInterval) clearInterval(pingInterval);
-pingInterval = null;
+stop.addEventListener("click", async function () {
+  // Stop browser monitoring immediately.
+  emergencyStopActive = true;
+  running = false;
 
-    const demoAuto = document.getElementById("demo-auto");
-    if (demoAuto) {
-      demoAuto.checked = false;
+  if (pingInterval) {
+    clearInterval(pingInterval);
+  }
+  pingInterval = null;
+
+  if (socket) {
+    socket.close();
+    socket = null;
+  }
+
+  status.textContent = "Monitoring stopped. Confirming Emergency Stop...";
+  signal.textContent = "STOPPED";
+
+  // Ask the server to activate Emergency Stop for this account.
+  try {
+    const response = await fetch("/emergency-stop", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Accept": "application/json"
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || result.emergencyStopActive !== true) {
+      throw new Error(
+        result.error || "Server could not confirm Emergency Stop."
+      );
     }
 
-if (typeof window.closeDemoPosition === "function") {
-  window.closeDemoPosition();
-}
+    status.textContent = "Emergency Stop active — server confirmed.";
 
-    status.textContent = "Emergency stop active.";
-    signal.textContent = "STOPPED";
-
-        if (socket) {
-      socket.close();
-      socket = null;
-    }
-  });
+  } catch (error) {
+    console.error("Emergency Stop request failed:", error);
+    status.textContent =
+        "Monitoring stopped, but server confirmation failed. Trading remains disabled.";
+  }
 });
+
+});
+
 </script>
 
 
