@@ -622,6 +622,69 @@ currency: liveBalance ? liveBalance.currency : session.currency,
   }
 });
 
+
+app.post("/emergency-stop", async (req, res) => {
+  try {
+    // Accept requests only from this bot's website.
+    const expectedOrigin = new URL(REDIRECT_URI).origin;
+
+    if (req.get("origin") !== expectedOrigin) {
+      return res.status(403).json({
+        emergencyStopConfirmed: false,
+        tradingEnabled: false,
+        error: "Request origin could not be verified."
+      });
+    }
+
+    // Verify the user's active real Deriv session.
+    const session = await getSession(req);
+
+    if (!session) {
+      return res.status(401).json({
+        emergencyStopConfirmed: false,
+        tradingEnabled: false,
+        error: "A valid real Deriv session is required."
+      });
+    }
+
+    const sessionId = readSignedCookie(req, SESSION_COOKIE);
+
+    // Activate Emergency Stop for this session only.
+    const result = await pool.query(
+      `UPDATE redeen_sessions
+       SET emergency_stop_active = TRUE
+       WHERE session_hash = $1
+       AND account_type = 'real'
+       RETURNING emergency_stop_active`,
+      [sha256(sessionId)]
+    );
+
+    if (result.rowCount !== 1) {
+      return res.status(404).json({
+        emergencyStopConfirmed: false,
+        tradingEnabled: false,
+        error: "Session could not be updated."
+      });
+    }
+
+    return res.json({
+      emergencyStopActive: true,
+      tradingEnabled: false,
+      message: "Emergency Stop activated."
+    });
+
+  } catch (error) {
+    console.error("Emergency Stop failed:", error.message);
+
+    return res.status(500).json({
+      emergencyStopConfirmed: false,
+      tradingEnabled: false,
+      error: "Could not confirm Emergency Stop activation."
+    });
+  }
+});
+
+
 app.post("/disconnect", async (req, res) => {
   try {
     const sessionId = readSignedCookie(req, SESSION_COOKIE);
