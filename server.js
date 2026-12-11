@@ -155,8 +155,11 @@ async function initialiseDatabase() {
       currency TEXT,
       token_expires_at TIMESTAMPTZ NOT NULL,
       session_expires_at TIMESTAMPTZ NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+emergency_stop_active BOOLEAN NOT NULL DEFAULT TRUE
     );
+    ALTER TABLE redeen_sessions
+ADD COLUMN IF NOT EXISTS emergency_stop_active BOOLEAN NOT NULL DEFAULT TRUE;
 
     CREATE TABLE IF NOT EXISTS redeen_oauth_pending (
       state_hash TEXT PRIMARY KEY,
