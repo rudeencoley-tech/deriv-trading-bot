@@ -282,7 +282,7 @@ socket.onmessage = function (event) {
   if (intentionalStop) {
     status.textContent = "Monitoring stopped.";
     intentionalStop = false;
-  } else if (status.textContent !== "Emergency stop active.") {
+  } else if (!status.textContent.startsWith("Emergency Stop active")) {
     status.textContent = "Connection closed. Code: " + closeCode;
   }
 };
