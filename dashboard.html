@@ -251,26 +251,35 @@ fetch("/status", { credentials: "same-origin" })
 };
 
 socket.onmessage = function (event) {
-  const data = JSON.parse(event.data);
+  let data;
 
-      if (data.error) {
-        status.textContent = "Deriv error: " + data.error.message;
-        return;
-      }
+  try {
+    data = JSON.parse(event.data);
+  } catch (error) {
+    console.error("Invalid Deriv message:", error);
+    return;
+  }
 
-      if (data.tick && typeof data.tick.quote === "number") {
-        prices.push(data.tick.quote);
-        window.lastPriceReceivedAt = Date.now();
+  if (data.error) {
+    status.textContent = "Deriv error: " + data.error.message;
+    return;
+  }
 
-        if (prices.length > 300) prices.shift();
+  if (data.tick && Number.isFinite(data.tick.quote)) {
+    prices.push(data.tick.quote);
+    window.lastPriceReceivedAt = Date.now();
 
-        price.textContent = data.tick.quote;
-        updateSignal();
+    if (prices.length > 300) {
+      prices.shift();
+    }
 
-        status.textContent =
-          "Live prices received. Samples: " + prices.length;
-      }
-    };
+    price.textContent = data.tick.quote;
+    updateSignal();
+
+    status.textContent =
+      "Live prices received. Samples: " + prices.length;
+  }
+};
 
     socket.onerror = function () {
       status.textContent = "Connection error.";
