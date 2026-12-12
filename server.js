@@ -32,6 +32,11 @@ if (!/^[a-fA-F0-9]{64}$/.test(process.env.TOKEN_ENCRYPTION_KEY || "")) {
 
 const encryptionKey = Buffer.from(process.env.TOKEN_ENCRYPTION_KEY, "hex");
 
+if (!/^[a-fA-F0-9]{64}$/.test(process.env.COOKIE_SIGNING_KEY || "")) {
+  throw new Error("COOKIE_SIGNING_KEY must be 64 hexadecimal characters.");
+}
+
+const cookieSigningKey = Buffer.from(process.env.COOKIE_SIGNING_KEY, "hex");
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
@@ -43,7 +48,7 @@ const sha256 = value =>
   crypto.createHash("sha256").update(value).digest("hex");
 
 const sign = value =>
-  crypto.createHmac("sha256", encryptionKey)
+  crypto.createHmac("sha256", cookieSigningKey)
     .update(value)
     .digest("base64url");
 
