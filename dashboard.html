@@ -214,8 +214,13 @@ fetch("/status", { credentials: "same-origin" })
   }
 
  start.addEventListener("click", function () {
-    if (running || emergencyStopActive) return;
+    if (running) return;
 
+if (emergencyStopActive) {
+  status.textContent =
+    "Monitoring blocked: Emergency Stop is active.";
+  return;
+}
     running = true;
     prices = [];
     window.lastPriceReceivedAt = null;
@@ -282,7 +287,10 @@ socket.onmessage = function (event) {
   if (intentionalStop) {
     status.textContent = "Monitoring stopped.";
     intentionalStop = false;
-  } else if (!status.textContent.startsWith("Emergency Stop active")) {
+  } else if (
+  !status.textContent.startsWith("Emergency Stop active") &&
+  !status.textContent.startsWith("Monitoring blocked")
+) {
     status.textContent = "Connection closed. Code: " + closeCode;
   }
 };
