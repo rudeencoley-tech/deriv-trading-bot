@@ -188,6 +188,7 @@ ADD COLUMN IF NOT EXISTS emergency_stop_active BOOLEAN NOT NULL DEFAULT TRUE;
   `);
 }
 
+
 async function getSession(req) {
   const sessionId = readSignedCookie(req, SESSION_COOKIE);
   if (!sessionId) return null;
@@ -203,6 +204,7 @@ async function getSession(req) {
 
   return result.rows[0] || null;
 }
+
 
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "20kb" }));
@@ -695,15 +697,21 @@ app.post("/disconnect", async (req, res) => {
         error: "Request origin could not be verified."
       });
     }
+   const session = await getSession(req);
+
+if (!session) {
+  clearCookie(res, SESSION_COOKIE);
+  return res.status(401).json({
+    disconnected: false,
+    error: "A valid session is required."
+  });
+}
     const sessionId = readSignedCookie(req, SESSION_COOKIE);
 
-    if (sessionId) {
-      await pool.query(
-        "DELETE FROM redeen_sessions WHERE session_hash = $1",
-        [sha256(sessionId)]
-      );
-    }
-
+await pool.query(
+  "DELETE FROM redeen_sessions WHERE session_hash = $1",
+  [sha256(sessionId)]
+);
     clearCookie(res, SESSION_COOKIE);
 
     res.json({
