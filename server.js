@@ -687,6 +687,14 @@ app.post("/emergency-stop", async (req, res) => {
 
 app.post("/disconnect", async (req, res) => {
   try {
+        const expectedOrigin = new URL(REDIRECT_URI).origin;
+
+    if (req.get("origin") !== expectedOrigin) {
+      return res.status(403).json({
+        disconnected: false,
+        error: "Request origin could not be verified."
+      });
+    }
     const sessionId = readSignedCookie(req, SESSION_COOKIE);
 
     if (sessionId) {
