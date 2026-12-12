@@ -189,7 +189,9 @@ fetch("/status", { credentials: "same-origin" })
       averageLoss = (averageLoss * (period - 1) + loss) / period;
     }
 
+    if (averageGain === 0 && averageLoss === 0) return 50;
     if (averageLoss === 0) return 100;
+    if (averageGain === 0) return 0;
 
     const rs = averageGain / averageLoss;
     return 100 - (100 / (1 + rs));
