@@ -665,8 +665,15 @@ app.post("/emergency-stop", async (req, res) => {
       });
     }
 
-    const sessionId = readSignedCookie(req, SESSION_COOKIE);
+       const sessionId = readSignedCookie(req, SESSION_COOKIE);
 
+    if (!sessionId) {
+      return res.status(401).json({
+        emergencyStopConfirmed: false,
+        tradingEnabled: false,
+        error: "Valid session cookie required."
+      });
+    }
     // Activate Emergency Stop for this session only.
     const result = await pool.query(
       `UPDATE redeen_sessions
