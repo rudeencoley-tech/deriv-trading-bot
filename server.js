@@ -1,6 +1,7 @@
 
 import express from "express";
 import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
 import WebSocket from "ws";
 import crypto from "node:crypto";
 import pg from "pg";
@@ -212,6 +213,18 @@ app.use(helmet({
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "20kb" }));
 app.use(express.urlencoded({ extended: false }));
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    error: "Too many login attempts. Please try again later."
+  }
+});
+
+app.use("/login", loginLimiter);
+app.use("/auth/callback", loginLimiter);
 
 app.get("/", (req, res) =>
   res.sendFile(path.join(here, "dashboard.html"))
