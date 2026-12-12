@@ -617,15 +617,10 @@ try {
       server: "online",
       derivConnected: true,
       accountType: "real",
-      accountId: session.account_id,
+      
       balance: liveBalance ? liveBalance.balance : null,
 currency: liveBalance ? liveBalance.currency : session.currency,
-      tokenExpiresAt: new Date(
-        session.token_expires_at
-      ).toISOString(),
-      sessionExpiresAt: new Date(
-        session.session_expires_at
-      ).toISOString(),
+      
       emergencyStopActive: session.emergency_stop_active,
       tradingEnabled: false
     });
