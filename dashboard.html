@@ -118,6 +118,13 @@ document.addEventListener("DOMContentLoaded", function () {
   const balanceDisplay = document.getElementById("balance");
 const accountTypeDisplay = document.getElementById("account-type");
 
+    let socket = null;
+  let pingInterval = null;
+  let prices = [];
+  let running = false;
+  let intentionalStop = false;
+  let emergencyStopActive = false;
+
 fetch("/status", { credentials: "same-origin" })
   .then(function (response) {
     if (!response.ok) throw new Error("Could not load account status");
@@ -138,17 +145,11 @@ fetch("/status", { credentials: "same-origin" })
     }
   })
   .catch(function (error) {
+    emergencyStopActive = true;
     console.error("Account status error:", error);
     balanceDisplay.textContent = "Unavailable";
     accountTypeDisplay.textContent = "Unavailable";
   });
-
-  let socket = null;
-  let pingInterval = null;
-  let prices = [];
-  let running = false;
-  let intentionalStop = false;
-  let emergencyStopActive = false;
 
   function calculateEMA(values, period) {
     if (values.length < period) return null;
