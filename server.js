@@ -1,5 +1,6 @@
 
 import express from "express";
+import helmet from "helmet";
 import WebSocket from "ws";
 import crypto from "node:crypto";
 import pg from "pg";
@@ -205,7 +206,9 @@ async function getSession(req) {
   return result.rows[0] || null;
 }
 
-
+app.use(helmet({
+  contentSecurityPolicy: false
+}));
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "20kb" }));
 app.use(express.urlencoded({ extended: false }));
