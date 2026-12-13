@@ -763,6 +763,14 @@ if (!session) {
 }
     const sessionId = readSignedCookie(req, SESSION_COOKIE);
 
+if (!sessionId) {
+  clearCookie(res, SESSION_COOKIE);
+  return res.status(401).json({
+    disconnected: false,
+    error: "Valid session cookie required."
+  });
+}
+
 await pool.query(
   "DELETE FROM redeen_sessions WHERE session_hash = $1",
   [sha256(sessionId)]
@@ -776,16 +784,6 @@ await pool.query(
   } catch (error) {
     console.error("Disconnect failed:", error.message);
     res.status(500).json({ disconnected: false });
-  }
-});
-
-app.get("/db-test", async (req, res) => {
-  try {
-    await pool.query("SELECT 1");
-    res.json({ database: "connected" });
-  } catch (error) {
-    console.error("Database connection failed:", error.message);
-    res.status(500).json({ database: "not connected" });
   }
 });
 
