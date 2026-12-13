@@ -738,9 +738,8 @@ app.post("/emergency-stop", async (req, res) => {
       tradingEnabled: false,
       error: "Could not confirm Emergency Stop activation."
     });
-   }
+  }
 });
-
 
 app.post("/disconnect", async (req, res) => {
   try {
