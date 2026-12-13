@@ -640,20 +640,52 @@ currency: liveBalance ? liveBalance.currency : session.currency,
   }
 });
 
-
-app.post("/emergency-stop", async (req, res) => {
+// Redeen trade safety validation.
+// Validation only: real trade execution remains disabled.
+async function validateTradeRequest(req) {
   try {
-    // Accept requests only from this bot's website.
-    const expectedOrigin = new URL(REDIRECT_URI).origin;
+    const session = await getSession(req);
 
-    if (req.get("origin") !== expectedOrigin) {
-      return res.status(403).json({
-        emergencyStopConfirmed: false,
-        tradingEnabled: false,
-        error: "Request origin could not be verified."
-      });
+    if (!session || session.account_type !== "real") {
+      return {
+        allowed: false,
+        reason: "A valid real Deriv account is required."
+      };
     }
 
+    if (session.emergency_stop_active !== false) {
+      return {
+        allowed: false,
+        reason: "Emergency Stop is active."
+      };
+    }
+
+    return {
+      allowed: false,
+      reason: "Trade execution is disabled."
+    };
+
+  } catch (error) {
+    console.error("Trade validation failed:", error.message);
+
+    return {
+      allowed: false,
+      reason: "Trade validation failed. Request rejected."
+    };
+  }
+}
+
+app.post("/emergency-stop", async (req, res) => {
+  // Accept requests only from this bot's website.
+  const expectedOrigin = new URL(REDIRECT_URI).origin;
+
+  if (req.get("origin") !== expectedOrigin) {
+    return res.status(403).json({
+      emergencyStopConfirmed: false,
+      tradingEnabled: false,
+      error: "Request origin could not be verified."
+    });
+  }
     // Verify the user's active real Deriv session.
     const session = await getSession(req);
 
