@@ -521,17 +521,27 @@ async function getLiveDerivBalance(session) {
   const otpResult = await otpResponse.json();
   const wsUrl = otpResult?.data?.url;
 
-  if (
-    typeof wsUrl !== "string" ||
-    !wsUrl.startsWith(
-      "wss://api.derivws.com/trading/v1/options/ws/real?"
-    )
-  ) {
-    throw new Error("Deriv did not return a valid real-account connection.");
-  }
+ let validatedWsUrl;
 
+try {
+  validatedWsUrl = new URL(wsUrl);
+} catch {
+  throw new Error("Deriv returned an invalid connection URL.");
+}
+
+if (
+  validatedWsUrl.protocol !== "wss:" ||
+  validatedWsUrl.hostname !== "api.derivws.com" ||
+  validatedWsUrl.pathname !== "/trading/v1/options/ws/real" ||
+  validatedWsUrl.username ||
+  validatedWsUrl.password ||
+  validatedWsUrl.port ||
+  validatedWsUrl.hash
+) {
+  throw new Error("Deriv did not return a valid real-account connection.");
+}
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocket(validatedWsUrl.toString());
     let finished = false;
 
     const timeout = setTimeout(() => {
@@ -553,9 +563,9 @@ async function getLiveDerivBalance(session) {
 
     ws.on("open", () => {
       ws.send(JSON.stringify({
-        balance: 1,
-        subscribe: 1,
-        req_id: 1
+  balance: 1,
+  subscribe: 0,
+  req_id: 1
       }));
     });
 
@@ -611,31 +621,26 @@ app.get("/status", async (req, res) => {
       });
     }
 
-    let liveBalance = null;
+    const balance = await getLiveDerivBalance(session);
 
-try {
-  liveBalance = await getLiveDerivBalance(session);
-} catch (error) {
-  console.error("Live balance refresh failed:", error.message);
-}
-    res.json({
+    return res.json({
       server: "online",
       derivConnected: true,
       accountType: "real",
-      
-      balance: liveBalance ? liveBalance.balance : null,
-currency: liveBalance ? liveBalance.currency : session.currency,
-      
-      emergencyStopActive: session.emergency_stop_active,
+      balance: balance.balance,
+      currency: balance.currency,
+      emergencyStopActive: session.emergency_stop_active === true,
       tradingEnabled: false
     });
+
   } catch (error) {
     console.error("Status check failed:", error.message);
 
-    res.status(500).json({
+    return res.status(500).json({
       server: "online",
       derivConnected: false,
-      tradingEnabled: false
+      tradingEnabled: false,
+      error: "Unable to retrieve account status."
     });
   }
 });
