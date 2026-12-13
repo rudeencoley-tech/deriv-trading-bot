@@ -676,7 +676,8 @@ async function validateTradeRequest(req) {
 }
 
 app.post("/emergency-stop", async (req, res) => {
-  // Accept requests only from this bot's website.
+  try {
+    // Accept requests only from this bot's website.
   const expectedOrigin = new URL(REDIRECT_URI).origin;
 
   if (req.get("origin") !== expectedOrigin) {
