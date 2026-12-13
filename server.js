@@ -358,10 +358,11 @@ app.get("/auth/callback", async (req, res) => {
     const tokenResponse = await fetch(
       "https://auth.deriv.com/oauth2/token",
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded"
-        },
+       method: "POST",
+headers: {
+  "Content-Type": "application/x-www-form-urlencoded"
+},
+signal: AbortSignal.timeout(10000),
         body: new URLSearchParams({
           grant_type: "authorization_code",
           client_id: APP_ID,
@@ -392,14 +393,14 @@ app.get("/auth/callback", async (req, res) => {
     }
 
     const accountsResponse = await fetch(
-      `${API_BASE}/trading/v1/options/accounts`,
-      {
-        headers: {
-          Authorization: `Bearer ${tokenResult.access_token}`
-        }
-      }
-    );
-
+  `${API_BASE}/trading/v1/options/accounts`,
+  {
+    headers: {
+      Authorization: `Bearer ${tokenResult.access_token}`
+    },
+    signal: AbortSignal.timeout(10000)
+  }
+);
     const accountsResult = await accountsResponse.json();
 
     if (!accountsResponse.ok || !Array.isArray(accountsResult.data)) {
