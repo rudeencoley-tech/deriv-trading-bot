@@ -82,7 +82,7 @@ td, th { padding: 10px; text-align: left; border-bottom: 1px solid #35445a; }
   <h3>Trading settings</h3>
   <label>Market:</label>
   <select id="market">
-  <option value="1HZ100V">Volatility 100 (1s) Index</option>
+  <option value="1HZ100V">Loading available markets...</option>
 </select>
     
   
@@ -115,7 +115,32 @@ document.addEventListener("DOMContentLoaded", function () {
   const signal = document.getElementById("signal");
   const price = document.getElementById("price");
   const market = document.getElementById("market");
-  const balanceDisplay = document.getElementById("balance");
+  const market = document.getElementById("market");
+
+market.addEventListener("change", function () {
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  socket.send(JSON.stringify({
+    forget_all: "ticks"
+  }));
+
+  prices = [];
+  window.lastPriceReceivedAt = Date.now();
+  price.textContent = "Waiting for prices...";
+  signal.textContent = "WAIT";
+
+  socket.send(JSON.stringify({
+    ticks: market.value,
+    subscribe: 1,
+    req_id: 1
+  }));
+
+  status.textContent = "Switched market. Waiting for live prices...";
+});
+
+const balanceDisplay = document.getElementById("balance");
 const accountTypeDisplay = document.getElementById("account-type");
 
     let socket = null;
@@ -238,9 +263,8 @@ socket = new WebSocket(
 
 socket.onopen = function () {
   socket.send(JSON.stringify({
-    ticks: market.value,
-    subscribe: 1,
-    req_id: 1
+    active_symbols: "brief",
+    req_id: 2
   }));
 
   status.textContent = "Connected. Collecting prices...";
@@ -294,6 +318,75 @@ socket.onmessage = function (event) {
     status.textContent = "Deriv error: " + data.error.message;
     return;
   }
+
+  
+if (
+  data.msg_type === "active_symbols" &&
+  Array.isArray(data.active_symbols)
+) {
+  console.log("Deriv available markets:", data.active_symbols);
+
+  const matchingMarkets = data.active_symbols.filter(function (item) {
+    const name = String(item.underlying_symbol_name || "").toLowerCase();
+    const code = String(item.underlying_symbol || "").toLowerCase();
+
+    const isWantedMarket =
+      name.includes("volatility") ||
+      name.includes("gold") ||
+      name.includes("bitcoin") ||
+      code.includes("btc");
+
+    return (
+      isWantedMarket &&
+      item.exchange_is_open === 1 &&
+      item.is_trading_suspended === 0 &&
+      item.underlying_symbol
+    );
+  });
+
+  matchingMarkets.sort(function (a, b) {
+    return a.underlying_symbol_name.localeCompare(
+      b.underlying_symbol_name
+    );
+  });
+
+  if (matchingMarkets.length === 0) {
+    status.textContent = "No matching open markets found.";
+    return;
+  }
+
+  const previousMarket = market.value;
+  market.replaceChildren();
+
+  matchingMarkets.forEach(function (item) {
+    const option = document.createElement("option");
+    option.value = item.underlying_symbol;
+    option.textContent = item.underlying_symbol_name;
+    market.appendChild(option);
+  });
+
+  if (
+    matchingMarkets.some(function (item) {
+      return item.underlying_symbol === previousMarket;
+    })
+  ) {
+    market.value = previousMarket;
+  }
+
+  status.textContent =
+  "Available open markets loaded: " + matchingMarkets.length;
+
+prices = [];
+window.lastPriceReceivedAt = Date.now();
+
+socket.send(JSON.stringify({
+  ticks: market.value,
+  subscribe: 1,
+  req_id: 1
+}));
+
+return;
+}
 
   if (data.tick && Number.isFinite(data.tick.quote)) {
     prices.push(data.tick.quote);
