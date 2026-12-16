@@ -244,8 +244,15 @@ fetch("/status", { credentials: "same-origin" })
  start.addEventListener("click", function () {
     if (running) return;
 
-// Public price monitoring does not place trades.
-// Keep Emergency Stop active for account safety.
+    if (emergencyStopActive) {
+      status.textContent =
+        "Emergency Stop active. Monitoring cannot start.";
+      signal.textContent = "STOPPED";
+      return;
+    }
+
+    // Public price monitoring does not place trades.
+    // Keep Emergency Stop active for account safety.
     running = true;
     prices = [];
     window.lastPriceReceivedAt = null;
@@ -253,12 +260,12 @@ fetch("/status", { credentials: "same-origin" })
     price.textContent = "Connecting...";
     status.textContent = "Connecting to Deriv...";
 
-   intentionalStop = false;
-window.lastPriceReceivedAt = Date.now();
+    intentionalStop = false;
+    window.lastPriceReceivedAt = Date.now();
 
-socket = new WebSocket(
-  "wss://api.derivws.com/trading/v1/options/ws/public"
-);
+    socket = new WebSocket(
+      "wss://api.derivws.com/trading/v1/options/ws/public"
+    );
 
 socket.onopen = function () {
   socket.send(JSON.stringify({
