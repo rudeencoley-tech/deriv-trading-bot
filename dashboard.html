@@ -120,6 +120,7 @@ const accountTypeDisplay = document.getElementById("account-type");
 
     let socket = null;
   let pingInterval = null;
+  let priceWatchdogInterval = null;
   let prices = [];
   let running = false;
   let intentionalStop = false;
@@ -228,12 +229,14 @@ fetch("/status", { credentials: "same-origin" })
     price.textContent = "Connecting...";
     status.textContent = "Connecting to Deriv...";
 
-    intentionalStop = false;
-    socket = new WebSocket(
-      "wss://api.derivws.com/trading/v1/options/ws/public"
-    );
+   intentionalStop = false;
+window.lastPriceReceivedAt = Date.now();
 
-    socket.onopen = function () {
+socket = new WebSocket(
+  "wss://api.derivws.com/trading/v1/options/ws/public"
+);
+
+socket.onopen = function () {
   socket.send(JSON.stringify({
     ticks: market.value,
     subscribe: 1,
@@ -241,7 +244,35 @@ fetch("/status", { credentials: "same-origin" })
   }));
 
   status.textContent = "Connected. Collecting prices...";
-        if (pingInterval) clearInterval(pingInterval);
+  if (priceWatchdogInterval) {
+    clearInterval(priceWatchdogInterval);
+  }
+
+  priceWatchdogInterval = setInterval(function () {
+    if (
+      running &&
+      window.lastPriceReceivedAt !== null &&
+      Date.now() - window.lastPriceReceivedAt > 15000
+    ) {
+      status.textContent = "Price feed delayed. Monitoring stopped.";
+      running = false;
+
+      if (pingInterval) clearInterval(pingInterval);
+      pingInterval = null;
+
+      if (priceWatchdogInterval) {
+        clearInterval(priceWatchdogInterval);
+      }
+      priceWatchdogInterval = null;
+
+      if (socket) {
+        socket.close();
+        socket = null;
+      }
+    }
+  }, 5000);
+
+  if (pingInterval) clearInterval(pingInterval);
 
   pingInterval = setInterval(function () {
     if (socket && socket.readyState === WebSocket.OPEN) {
@@ -249,7 +280,6 @@ fetch("/status", { credentials: "same-origin" })
     }
   }, 30000);
 };
-
 socket.onmessage = function (event) {
   let data;
 
@@ -288,15 +318,23 @@ socket.onmessage = function (event) {
   socket.onclose = function (event) {
   running = false;
 
-  if (pingInterval) clearInterval(pingInterval);
-  pingInterval = null;
+if (pingInterval) clearInterval(pingInterval);
+pingInterval = null;
+
+if (priceWatchdogInterval) {
+  clearInterval(priceWatchdogInterval);
+}
+priceWatchdogInterval = null;
 
   const closeCode = event.code;
+    const priceFeedDelayed =
+  status.textContent === "Price feed delayed. Monitoring stopped.";
 
   if (intentionalStop) {
     status.textContent = "Monitoring stopped.";
     intentionalStop = false;
-  } else if (
+ } else if (
+  !priceFeedDelayed &&
   !status.textContent.startsWith("Emergency Stop active") &&
   !status.textContent.startsWith("Monitoring blocked")
 ) {
@@ -304,12 +342,17 @@ socket.onmessage = function (event) {
   }
 };
   });
-  document.getElementById("stop-monitoring").addEventListener("click", function () {
+document.getElementById("stop-monitoring").addEventListener("click", function () {
   running = false;
-    intentionalStop = true;
+  intentionalStop = true;
 
   if (pingInterval) clearInterval(pingInterval);
   pingInterval = null;
+
+  if (priceWatchdogInterval) {
+    clearInterval(priceWatchdogInterval);
+  }
+  priceWatchdogInterval = null;
 
   if (socket) {
     socket.close();
@@ -327,6 +370,10 @@ stop.addEventListener("click", async function () {
     clearInterval(pingInterval);
   }
   pingInterval = null;
+  if (priceWatchdogInterval) {
+  clearInterval(priceWatchdogInterval);
+}
+priceWatchdogInterval = null;
 
   if (socket) {
     socket.close();
