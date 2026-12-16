@@ -175,6 +175,94 @@ fetch("/status", { credentials: "same-origin" })
     balanceDisplay.textContent = "Unavailable";
     accountTypeDisplay.textContent = "Unavailable";
   });
+  
+  // Read-only connection for loading available markets.
+  // Does not place trades or start price monitoring.
+  const marketDiscoverySocket = new WebSocket(
+    "wss://api.derivws.com/trading/v1/options/ws/public"
+  );
+
+  marketDiscoverySocket.onopen = function () {
+    marketDiscoverySocket.send(JSON.stringify({
+      active_symbols: "brief",
+      req_id: 20
+    }));
+  };
+
+  marketDiscoverySocket.onmessage = function (event) {
+    let data;
+
+    try {
+      data = JSON.parse(event.data);
+    } catch (error) {
+      console.error("Invalid market response:", error);
+      return;
+    }
+
+    if (
+      data.msg_type !== "active_symbols" ||
+      !Array.isArray(data.active_symbols)
+    ) {
+      return;
+    }
+
+    const matchingMarkets = data.active_symbols.filter(function (item) {
+      const name = String(item.underlying_symbol_name || "").toLowerCase();
+      const code = String(item.underlying_symbol || "").toLowerCase();
+
+      return (
+        item.underlying_symbol &&
+        (
+          name.includes("volatility") ||
+          name.includes("gold") ||
+          name.includes("bitcoin") ||
+          code.includes("btc")
+        )
+      );
+    });
+
+    matchingMarkets.sort(function (a, b) {
+      return a.underlying_symbol_name.localeCompare(
+        b.underlying_symbol_name
+      );
+    });
+
+    if (matchingMarkets.length === 0) {
+      console.warn("No matching markets received.");
+      marketDiscoverySocket.close();
+      return;
+    }
+
+    const previousMarket = market.value;
+    market.replaceChildren();
+
+    matchingMarkets.forEach(function (item) {
+      const option = document.createElement("option");
+      option.value = item.underlying_symbol;
+      option.textContent = item.underlying_symbol_name;
+      market.appendChild(option);
+    });
+
+    if (
+      matchingMarkets.some(function (item) {
+        return item.underlying_symbol === previousMarket;
+      })
+    ) {
+      market.value = previousMarket;
+    }
+
+    console.log(
+      "Markets loaded independently:",
+      matchingMarkets.length
+    );
+
+    marketDiscoverySocket.close();
+  };
+
+  marketDiscoverySocket.onerror = function () {
+    console.error("Market discovery connection failed.");
+  };
+
 
   function calculateEMA(values, period) {
     if (values.length < period) return null;
