@@ -600,13 +600,120 @@ if (
       finish(new Error("Deriv balance connection failed."));
     });
 
-    ws.on("close", () => {
+       ws.on("close", () => {
       if (!finished) {
         finish(new Error("Deriv closed the balance connection."));
       }
     });
   });
 }
+
+
+/*
+ * Redeen authenticated trading connection.
+ * Connection verification only.
+ * Real order execution remains disabled.
+ */
+async function createTradingConnection(session) {
+  if (!session || session.account_type !== "real") {
+    throw new Error("A valid real account is required.");
+  }
+
+  if (session.emergency_stop_active !== false) {
+    throw new Error("Emergency Stop is active.");
+  }
+
+  const accessToken = decrypt({
+    ciphertext: session.token_ciphertext,
+    iv: session.token_iv,
+    tag: session.token_tag
+  });
+
+  const otpResponse = await fetch(
+    `${API_BASE}/trading/v1/options/accounts/${encodeURIComponent(session.account_id)}/otp`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      },
+      signal: AbortSignal.timeout(10000)
+    }
+  );
+
+  if (!otpResponse.ok) {
+    throw new Error("Could not obtain a trading connection.");
+  }
+
+  const otpResult = await otpResponse.json();
+  const wsUrl = otpResult?.data?.url;
+
+  let validatedWsUrl;
+
+  try {
+    validatedWsUrl = new URL(wsUrl);
+  } catch {
+    throw new Error("Invalid Deriv connection URL.");
+  }
+
+  if (
+    validatedWsUrl.protocol !== "wss:" ||
+    validatedWsUrl.hostname !== "api.derivws.com" ||
+    validatedWsUrl.pathname !== "/trading/v1/options/ws/real" ||
+    validatedWsUrl.username ||
+    validatedWsUrl.password ||
+    validatedWsUrl.port ||
+    validatedWsUrl.hash
+  ) {
+    throw new Error("Invalid real-account connection endpoint.");
+  }
+
+  const ws = new WebSocket(validatedWsUrl.toString());
+
+  return new Promise((resolve, reject) => {
+    let finished = false;
+
+    const timeout = setTimeout(() => {
+      finish(new Error("Trading connection timed out."));
+    }, 10000);
+
+    function finish(error, result) {
+      if (finished) return;
+
+      finished = true;
+      clearTimeout(timeout);
+
+      if (error) {
+        try {
+          ws.close();
+        } catch {}
+
+        reject(error);
+      } else {
+        resolve(result);
+      }
+    }
+
+    ws.on("open", () => {
+      finish(null, {
+        connected: true,
+        accountId: session.account_id,
+        tradingEnabled: false,
+        socket: ws
+      });
+    });
+
+    ws.on("error", () => {
+      finish(new Error("Trading connection failed."));
+    });
+
+    ws.on("close", () => {
+      if (!finished) {
+        finish(new Error("Deriv closed the trading connection."));
+      }
+    });
+  });
+}
+
 
 app.get("/status", async (req, res) => {
   try {
