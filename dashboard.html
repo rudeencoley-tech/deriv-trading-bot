@@ -260,9 +260,12 @@ fetch("/status", { credentials: "same-origin" })
   };
 
   marketDiscoverySocket.onerror = function () {
-    console.error("Market discovery connection failed.");
-  };
+  console.error("Market discovery connection failed.");
+};
 
+marketDiscoverySocket.onclose = function () {
+  console.log("Market discovery connection closed.");
+};
 
   function calculateEMA(values, period) {
     if (values.length < period) return null;
