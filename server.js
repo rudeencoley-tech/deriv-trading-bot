@@ -670,50 +670,79 @@ async function createTradingConnection(session) {
   const ws = new WebSocket(validatedWsUrl.toString());
 
   return new Promise((resolve, reject) => {
-    let finished = false;
+  let finished = false;
+  const requestId = 731;
 
-    const timeout = setTimeout(() => {
-      finish(new Error("Trading connection timed out."));
-    }, 10000);
+  const timeout = setTimeout(() => {
+    finish(new Error("Deriv account verification timed out."));
+  }, 10000);
 
-    function finish(error, result) {
-      if (finished) return;
+  function finish(error, result) {
+    if (finished) return;
 
-      finished = true;
-      clearTimeout(timeout);
+    finished = true;
+    clearTimeout(timeout);
 
-      if (error) {
-        try {
-          ws.close();
-        } catch {}
+    if (error) {
+      try {
+        ws.close();
+      } catch {}
 
-        reject(error);
-      } else {
-        resolve(result);
-      }
+      reject(error);
+    } else {
+      resolve(result);
+    }
+  }
+
+  ws.on("open", () => {
+    ws.send(JSON.stringify({
+      balance: 1,
+      subscribe: 0,
+      req_id: requestId
+    }));
+  });
+
+  ws.on("message", (rawMessage) => {
+    let message;
+
+    try {
+      message = JSON.parse(rawMessage.toString());
+    } catch {
+      return;
     }
 
-    ws.on("open", () => {
+    if (message.error) {
+      finish(new Error("Deriv account verification failed."));
+      return;
+    }
+
+    if (
+      message.msg_type === "balance" &&
+      message.req_id === requestId
+    ) {
       finish(null, {
         connected: true,
+        verified: true,
         accountId: session.account_id,
+        balance: message.balance?.balance,
+        currency: message.balance?.currency,
         tradingEnabled: false,
         socket: ws
       });
-    });
-
-    ws.on("error", () => {
-      finish(new Error("Trading connection failed."));
-    });
-
-    ws.on("close", () => {
-      if (!finished) {
-        finish(new Error("Deriv closed the trading connection."));
-      }
-    });
+    }
   });
-}
 
+  ws.on("error", () => {
+    finish(new Error("Trading connection failed."));
+  });
+
+  ws.on("close", () => {
+    if (!finished) {
+      finish(new Error("Deriv closed the trading connection."));
+    }
+  });
+});
+}
 
 app.get("/status", async (req, res) => {
   try {
