@@ -721,14 +721,17 @@ async function createTradingConnection(session) {
       message.req_id === requestId
     ) {
       finish(null, {
-        connected: true,
-        verified: true,
-        accountId: session.account_id,
-        balance: message.balance?.balance,
-        currency: message.balance?.currency,
-        tradingEnabled: false,
-        socket: ws
-      });
+  connected: true,
+  verified: true,
+  accountId: session.account_id,
+  balance: message.balance?.balance,
+  currency: message.balance?.currency,
+  tradingEnabled: false
+});
+
+try {
+  ws.close();
+} catch {}
     }
   });
 
